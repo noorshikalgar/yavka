@@ -93,6 +93,7 @@ describe('sparkline', () => {
 		expect(sparkline([]).line).toBe('');
 		const lone = sparkline([{ t: 0, ms: null, ok: 0, fail: 0 }, { t: 1, ms: 12, ok: 3, fail: 0 }], 200, 30);
 		expect(lone.line.split('L')).toHaveLength(2);
+		expect(lone.area, 'a lone point has no area under it').toBe('');
 	});
 });
 

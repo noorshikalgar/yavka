@@ -194,7 +194,8 @@ export function sparkline(history: Bucket[], w = 200, h = 30): Spark {
 	const n = history.length;
 	if (!n) return { line: '', area: '', fails: [] };
 	const vals = history.map((b) => b.ms);
-	const max = Math.max(1, ...vals.filter((v): v is number => v != null));
+	// Some headroom, so the highest point does not touch the top edge.
+	const max = Math.max(1, ...vals.filter((v): v is number => v != null)) * 1.25;
 	const step = w / Math.max(1, n - 1);
 	const y = (v: number) => (h - 3 - ((h - 6) * v) / max).toFixed(1);
 	let line = '';
@@ -206,7 +207,9 @@ export function sparkline(history: Bucket[], w = 200, h = 30): Spark {
 		if (run.length === 1) {
 			const [x, yy] = run[0].split(',').map(Number);
 			const left = Math.max(0, x - Math.max(6, step * 0.6));
-			run = [`${left.toFixed(1)},${yy.toFixed(1)}`, run[0]];
+			line += `M${left.toFixed(1)},${yy.toFixed(1)}L${run[0]}`;
+			run = [];
+			return;
 		}
 		line += `M${run.join('L')}`;
 		const first = run[0].split(',')[0];

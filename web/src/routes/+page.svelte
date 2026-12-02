@@ -685,8 +685,9 @@ bookmarks:
 	}
 	.eyebrow {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s2);
+		gap: 2px var(--s2);
 		margin: 0;
 		font-size: var(--t-md);
 		color: var(--muted);
