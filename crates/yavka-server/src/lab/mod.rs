@@ -1,10 +1,13 @@
 //! `yavka.yaml`: what is in your lab. Parsing, validation with line numbers,
-//! the starter file, the JSON Schema for editors, and hot reload (`store`).
+//! splitting into several files (`include`), the starter file, the JSON
+//! Schema for editors, and hot reload (`store`).
 
 pub mod icons;
+pub mod include;
 pub mod store;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -37,6 +40,12 @@ pub struct FileDef {
     #[serde(default, deserialize_with = "or_empty")]
     #[schemars(with = "Option<Vec<LinkDef>>")]
     pub bookmarks: Vec<LinkDef>,
+    /// More files to read, relative to this one: paths or globs such as
+    /// `lab/*.yaml`. They hold `groups`, `bookmarks` and more `include`s.
+    /// Groups with the same name in several files are merged.
+    #[serde(default, deserialize_with = "or_empty")]
+    #[schemars(with = "Option<Vec<String>>")]
+    pub include: Vec<Spanned<String>>,
 }
 
 /// A group of services, such as "Media" or "Infrastructure".
@@ -148,6 +157,8 @@ impl Dashboard {
 pub struct Problem {
     pub severity: Severity,
     pub message: String,
+    /// Which file, relative to the config folder (e.g. `lab/media.yaml`).
+    pub file: Option<String>,
     pub line: Option<u64>,
     pub column: Option<u64>,
 }
@@ -161,15 +172,37 @@ pub enum Severity {
 
 impl Problem {
     fn error(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
-        Self { severity: Severity::Error, message: message.into(), line: at.map(|a| a.0), column: at.map(|a| a.1) }
+        Self {
+            severity: Severity::Error,
+            message: message.into(),
+            file: None,
+            line: at.map(|a| a.0),
+            column: at.map(|a| a.1),
+        }
     }
     fn warning(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
-        Self { severity: Severity::Warning, message: message.into(), line: at.map(|a| a.0), column: at.map(|a| a.1) }
+        Self {
+            severity: Severity::Warning,
+            message: message.into(),
+            file: None,
+            line: at.map(|a| a.0),
+            column: at.map(|a| a.1),
+        }
+    }
+    /// Says which file the problem is in, unless it already says.
+    fn in_file(mut self, label: &str) -> Self {
+        if self.file.is_none() {
+            self.file = Some(label.to_string());
+        }
+        self
     }
 }
 
 impl std::fmt::Display for Problem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(file) = &self.file {
+            write!(f, "{file}: ")?;
+        }
         match (self.line, self.column) {
             (Some(l), Some(c)) => write!(f, "line {l}, column {c}: {}", self.message),
             _ => write!(f, "{}", self.message),
@@ -184,22 +217,55 @@ fn at<T>(s: &Spanned<T>) -> Option<(u64, u64)> {
 
 // ---------- parsing and validation ----------
 
-/// The outcome of reading the file: the dashboard and any warnings, or the
-/// errors that stop it from loading.
-pub fn parse(text: &str) -> Result<(Dashboard, Vec<Problem>), Vec<Problem>> {
+pub type Outcome = Result<(Dashboard, Vec<Problem>), Vec<Problem>>;
+
+/// Reads one file's text. An empty file (or only comments) is an empty config.
+fn parse_def(text: &str) -> Result<FileDef, Problem> {
     if text.len() > MAX_FILE_BYTES {
-        return Err(vec![Problem::error(
+        return Err(Problem::error(
             format!("The file is over {} KB. That is too big for a config.", MAX_FILE_BYTES / 1024),
             None,
-        )]);
+        ));
     }
-    // An empty file (or only comments) is a valid, empty config.
-    let def: FileDef = if text.lines().all(|l| l.trim().is_empty() || l.trim_start().starts_with('#')) {
-        FileDef::default()
+    if text.lines().all(|l| l.trim().is_empty() || l.trim_start().starts_with('#')) {
+        return Ok(FileDef::default());
+    }
+    serde_saphyr::from_str(text).map_err(|e| yaml_problem(&e))
+}
+
+/// One file on its own, without following includes (used by tests).
+#[cfg(test)]
+pub fn parse(text: &str) -> Outcome {
+    let def = parse_def(text).map_err(|p| vec![p.in_file(FILE_NAME)])?;
+    validate(vec![include::Part { label: FILE_NAME.into(), def }])
+}
+
+/// The result of loading the config from disk, and what it read.
+pub struct Load {
+    pub outcome: Outcome,
+    pub files: Vec<PathBuf>,
+    pub patterns: Vec<String>,
+}
+
+/// Reads yavka.yaml and everything it includes, then checks it all.
+pub fn load(root: &Path) -> Load {
+    let tree = include::read_tree(root);
+    let (files, patterns) = (tree.files, tree.patterns);
+    let outcome = if tree.errors.is_empty() {
+        validate(tree.parts).map(|(d, mut w)| {
+            let mut all = tree.warnings;
+            all.append(&mut w);
+            (d, all)
+        })
     } else {
-        serde_saphyr::from_str(text).map_err(|e| vec![yaml_problem(&e)])?
+        // Report the file errors, and anything else wrong in the files that did read.
+        let mut errors = tree.errors;
+        if let Err(mut more) = validate(tree.parts) {
+            errors.append(&mut more);
+        }
+        Err(errors)
     };
-    validate(def)
+    Load { outcome, files, patterns }
 }
 
 fn yaml_problem(e: &serde_saphyr::Error) -> Problem {
@@ -325,102 +391,138 @@ fn clean_icon(icon: Option<&Spanned<String>>, owner: &str, warnings: &mut Vec<Pr
     None
 }
 
-pub fn validate(def: FileDef) -> Result<(Dashboard, Vec<Problem>), Vec<Problem>> {
-    let mut errors = vec![];
-    let mut warnings = vec![];
+/// A group while files are being merged.
+struct GroupAcc {
+    group: Group,
+    names: HashSet<String>,
+}
 
-    let title = def.title.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("Your lab");
+pub fn validate(parts: Vec<include::Part>) -> Outcome {
+    let mut errors: Vec<Problem> = vec![];
+    let mut warnings: Vec<Problem> = vec![];
+
+    // The title comes from the first file (yavka.yaml) only.
+    let title = parts
+        .first()
+        .and_then(|p| p.def.title.as_deref())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .unwrap_or("Your lab")
+        .to_string();
     if title.chars().count() > 60 {
-        errors.push(Problem::error("The title is over 60 characters.", None));
-    }
-    if def.groups.len() > MAX_GROUPS {
-        errors.push(Problem::error(
-            format!("There are {} groups; Yavka shows up to {MAX_GROUPS}.", def.groups.len()),
-            None,
-        ));
-    }
-    let total: usize = def.groups.iter().map(|g| g.services.len()).sum();
-    if total > MAX_SERVICES {
-        errors.push(Problem::error(format!("There are {total} services; Yavka shows up to {MAX_SERVICES}."), None));
-    }
-    if def.bookmarks.len() > MAX_BOOKMARKS {
-        errors.push(Problem::error(
-            format!("There are {} bookmarks; Yavka shows up to {MAX_BOOKMARKS}.", def.bookmarks.len()),
-            None,
-        ));
+        errors.push(Problem::error("The title is over 60 characters.", None).in_file(FILE_NAME));
     }
 
     let mut ids = HashSet::new();
-    let mut group_names = HashSet::new();
-    let mut groups = vec![];
-    for g in &def.groups {
-        let name = clean_name(&g.name, "group", &mut errors);
-        if !name.is_empty() && !group_names.insert(name.to_lowercase()) {
-            errors.push(Problem::error(
-                format!("There are two groups called \"{name}\". Give each group its own name."),
-                at(&g.name),
-            ));
-        }
-        let gid = slug(&name);
-        let icon = clean_icon(g.icon.as_ref(), &name, &mut warnings);
-        let mut services = vec![];
-        let mut names_here = HashSet::new();
-        for s in &g.services {
-            let sname = clean_name(&s.name, "service", &mut errors);
-            if !sname.is_empty() && !names_here.insert(sname.to_lowercase()) {
-                errors.push(Problem::error(format!("\"{name}\" has two services called \"{sname}\"."), at(&s.name)));
-            }
-            let Some((url, host)) = clean_url(&s.url, &sname, &mut errors) else { continue };
-            let description = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string);
-            if description.as_ref().is_some_and(|d| d.chars().count() > 140) {
-                warnings.push(Problem::warning(
-                    format!("The description of \"{sname}\" is long; it is cut to two lines."),
-                    at(&s.name),
-                ));
-            }
-            let mut tags: Vec<String> =
-                s.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
-            tags.dedup();
-            if tags.len() > 8 || tags.iter().any(|t| t.chars().count() > 24) {
-                warnings.push(Problem::warning(
-                    format!("\"{sname}\" has many or long tags; only the first 8, up to 24 characters each, are kept."),
-                    at(&s.name),
-                ));
-                tags.truncate(8);
-                tags.iter_mut().for_each(|t| *t = t.chars().take(24).collect());
-            }
-            let icon = clean_icon(s.icon.as_ref(), &sname, &mut warnings)
-                .or_else(|| icons::guess(&sname, &url).map(str::to_string));
-            let mut id = format!("{gid}/{}", slug(&sname));
-            let mut n = 2;
-            while !ids.insert(id.clone()) {
-                id = format!("{gid}/{}-{n}", slug(&sname));
-                n += 1;
-            }
-            services.push(Service { id, name: sname, url, host, icon, description, tags });
-        }
-        groups.push(Group { id: gid, name, icon, services });
-    }
-
+    let mut groups: Vec<GroupAcc> = vec![];
+    let mut by_name: HashMap<String, usize> = HashMap::new();
     let mut bookmarks = vec![];
     let mut bm_names = HashSet::new();
-    for b in &def.bookmarks {
-        let name = clean_name(&b.name, "bookmark", &mut errors);
-        if !name.is_empty() && !bm_names.insert(name.to_lowercase()) {
-            errors.push(Problem::error(format!("There are two bookmarks called \"{name}\"."), at(&b.name)));
+
+    for part in &parts {
+        let (e0, w0) = (errors.len(), warnings.len());
+        for g in &part.def.groups {
+            let name = clean_name(&g.name, "group", &mut errors);
+            let icon = clean_icon(g.icon.as_ref(), &name, &mut warnings);
+            let idx = match by_name.get(&name.to_lowercase()) {
+                Some(&i) => {
+                    // The same group in another place: merged. A second, different icon is ignored.
+                    if icon.is_some() && groups[i].group.icon.is_some() && icon != groups[i].group.icon {
+                        warnings.push(Problem::warning(
+                            format!("The group \"{name}\" already has an icon elsewhere; this one is ignored."),
+                            g.icon.as_ref().and_then(at),
+                        ));
+                    }
+                    if groups[i].group.icon.is_none() {
+                        groups[i].group.icon = icon;
+                    }
+                    i
+                }
+                None => {
+                    by_name.insert(name.to_lowercase(), groups.len());
+                    groups.push(GroupAcc {
+                        group: Group { id: slug(&name), name: name.clone(), icon, services: vec![] },
+                        names: HashSet::new(),
+                    });
+                    groups.len() - 1
+                }
+            };
+            for s in &g.services {
+                let gname = groups[idx].group.name.clone();
+                let sname = clean_name(&s.name, "service", &mut errors);
+                if !sname.is_empty() && !groups[idx].names.insert(sname.to_lowercase()) {
+                    errors
+                        .push(Problem::error(format!("\"{gname}\" has two services called \"{sname}\"."), at(&s.name)));
+                }
+                let Some((url, host)) = clean_url(&s.url, &sname, &mut errors) else { continue };
+                let description = s.description.as_deref().map(str::trim).filter(|d| !d.is_empty()).map(str::to_string);
+                if description.as_ref().is_some_and(|d| d.chars().count() > 140) {
+                    warnings.push(Problem::warning(
+                        format!("The description of \"{sname}\" is long; it is cut to two lines."),
+                        at(&s.name),
+                    ));
+                }
+                let mut tags: Vec<String> =
+                    s.tags.iter().map(|t| t.trim().to_lowercase()).filter(|t| !t.is_empty()).collect();
+                tags.dedup();
+                if tags.len() > 8 || tags.iter().any(|t| t.chars().count() > 24) {
+                    warnings.push(Problem::warning(
+                        format!(
+                            "\"{sname}\" has many or long tags; only the first 8, up to 24 characters each, are kept."
+                        ),
+                        at(&s.name),
+                    ));
+                    tags.truncate(8);
+                    tags.iter_mut().for_each(|t| *t = t.chars().take(24).collect());
+                }
+                let icon = clean_icon(s.icon.as_ref(), &sname, &mut warnings)
+                    .or_else(|| icons::guess(&sname, &url).map(str::to_string));
+                let gid = groups[idx].group.id.clone();
+                let mut id = format!("{gid}/{}", slug(&sname));
+                let mut n = 2;
+                while !ids.insert(id.clone()) {
+                    id = format!("{gid}/{}-{n}", slug(&sname));
+                    n += 1;
+                }
+                groups[idx].group.services.push(Service { id, name: sname, url, host, icon, description, tags });
+            }
         }
-        let Some((url, host)) = clean_url(&b.url, &name, &mut errors) else { continue };
-        let icon =
-            clean_icon(b.icon.as_ref(), &name, &mut warnings).or_else(|| icons::guess(&name, &url).map(str::to_string));
-        bookmarks.push(Link { id: format!("bookmark/{}", slug(&name)), name, url, host, icon });
+        for b in &part.def.bookmarks {
+            let name = clean_name(&b.name, "bookmark", &mut errors);
+            if !name.is_empty() && !bm_names.insert(name.to_lowercase()) {
+                errors.push(Problem::error(format!("There are two bookmarks called \"{name}\"."), at(&b.name)));
+            }
+            let Some((url, host)) = clean_url(&b.url, &name, &mut errors) else { continue };
+            let icon = clean_icon(b.icon.as_ref(), &name, &mut warnings)
+                .or_else(|| icons::guess(&name, &url).map(str::to_string));
+            bookmarks.push(Link { id: format!("bookmark/{}", slug(&name)), name, url, host, icon });
+        }
+        // Problems found in this part are in this file, in line order.
+        for p in errors[e0..].iter_mut().chain(warnings[w0..].iter_mut()) {
+            if p.file.is_none() {
+                p.file = Some(part.label.clone());
+            }
+        }
+        errors[e0..].sort_by_key(|p| (p.line.unwrap_or(0), p.column.unwrap_or(0)));
     }
 
-    if errors.is_empty() {
-        Ok((Dashboard { title: title.to_string(), groups, bookmarks }, warnings))
-    } else {
-        errors.sort_by_key(|p| (p.line.unwrap_or(0), p.column.unwrap_or(0)));
-        Err(errors)
+    let groups: Vec<Group> = groups.into_iter().map(|g| g.group).collect();
+    if groups.len() > MAX_GROUPS {
+        errors
+            .push(Problem::error(format!("There are {} groups; Yavka shows up to {MAX_GROUPS}.", groups.len()), None));
     }
+    let total: usize = groups.iter().map(|g| g.services.len()).sum();
+    if total > MAX_SERVICES {
+        errors.push(Problem::error(format!("There are {total} services; Yavka shows up to {MAX_SERVICES}."), None));
+    }
+    if bookmarks.len() > MAX_BOOKMARKS {
+        errors.push(Problem::error(
+            format!("There are {} bookmarks; Yavka shows up to {MAX_BOOKMARKS}.", bookmarks.len()),
+            None,
+        ));
+    }
+
+    if errors.is_empty() { Ok((Dashboard { title, groups, bookmarks }, warnings)) } else { Err(errors) }
 }
 
 /// The JSON Schema for editors (VS Code's YAML extension reads it).

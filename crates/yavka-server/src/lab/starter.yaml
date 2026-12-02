@@ -9,6 +9,10 @@
 
 title: My lab
 
+# As it grows, split it into more files (paths or globs inside this folder).
+# Groups with the same name in several files are merged into one.
+# include: [lab/*.yaml]
+
 groups:
 #  - name: Infrastructure
 #    icon: server

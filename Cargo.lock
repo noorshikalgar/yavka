@@ -605,6 +605,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "glob"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b"
+
+[[package]]
 name = "granit-parser"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2307,6 +2313,7 @@ dependencies = [
  "axum-extra",
  "base64",
  "blake3",
+ "glob",
  "http-body-util",
  "rand_core",
  "schemars",

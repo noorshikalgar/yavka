@@ -108,8 +108,12 @@ fn bad_addresses_are_refused_with_the_line() {
 
 #[test]
 fn duplicates_and_bad_names_are_errors() {
-    let e = errs("groups:\n  - name: A\n  - name: a\n");
-    assert!(e[0].message.contains("two groups"), "{e:?}");
+    // Two groups with the same name are one group (that is how includes add to a group).
+    let (d, _) = ok(
+        "groups:\n  - name: A\n    services: [{name: X, url: 'http://x'}]\n  - name: a\n    services: [{name: Y, url: 'http://y'}]\n",
+    );
+    assert_eq!(d.groups.len(), 1);
+    assert_eq!(d.groups[0].services.len(), 2);
     let e = errs(
         "groups:\n  - name: A\n    services:\n      - {name: X, url: 'http://x'}\n      - {name: x, url: 'http://y'}\n",
     );
@@ -225,4 +229,192 @@ fn store_does_not_overwrite_an_existing_file() {
     let store = store::LabStore::open(path.clone());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), LAB);
     assert_eq!(store.snapshot().dashboard.title, "Home lab");
+}
+
+// ---------- several files (include) ----------
+
+/// Writes files into a temp folder: [(relative path, content)].
+fn folder(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (rel, text) in files {
+        let p = dir.path().join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, text).unwrap();
+    }
+    dir
+}
+
+fn load_dir(dir: &tempfile::TempDir) -> Outcome {
+    load(&dir.path().join(FILE_NAME)).outcome
+}
+
+#[test]
+fn includes_merge_groups_in_order() {
+    let dir = folder(&[
+        (
+            FILE_NAME,
+            "title: Lab\ninclude:\n  - lab/infra.yaml\n  - lab/media/*.yaml\ngroups:\n  - name: Home\n    services: [{name: HA, url: 'http://ha.lan'}]\n",
+        ),
+        (
+            "lab/infra.yaml",
+            "groups:\n  - name: Infrastructure\n    services: [{name: PVE, url: 'https://pve.lan'}]\nbookmarks:\n  - {name: Router, url: 'http://192.168.1.1'}\n",
+        ),
+        (
+            "lab/media/b-arr.yaml",
+            "groups:\n  - name: Media\n    services: [{name: Sonarr, url: 'http://sonarr.lan'}]\n",
+        ),
+        (
+            "lab/media/a-jellyfin.yaml",
+            "groups:\n  - name: Media\n    icon: film\n    services: [{name: Jellyfin, url: 'http://jf.lan'}]\n",
+        ),
+        ("lab/media/notes.txt", "not yaml, ignored"),
+    ]);
+    let (d, w) = load_dir(&dir).unwrap();
+    assert!(w.is_empty(), "{w:?}");
+    let names: Vec<_> = d.groups.iter().map(|g| g.name.as_str()).collect();
+    assert_eq!(names, ["Home", "Infrastructure", "Media"], "own groups first, then includes in order");
+    let media: Vec<_> = d.groups[2].services.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(media, ["Jellyfin", "Sonarr"], "glob matches are read in name order and merged");
+    assert_eq!(d.groups[2].icon.as_deref(), Some("film"));
+    assert_eq!(d.bookmarks.len(), 1);
+    assert_eq!(d.title, "Lab");
+}
+
+#[test]
+fn nested_includes_are_relative_to_their_file() {
+    let dir = folder(&[
+        (FILE_NAME, "include: [lab/all.yaml]\n"),
+        ("lab/all.yaml", "include: [media.yaml]\n"),
+        ("lab/media.yaml", "groups:\n  - name: Media\n    services: [{name: Plex, url: 'http://plex.lan'}]\n"),
+    ]);
+    assert_eq!(load_dir(&dir).unwrap().0.service_count(), 1);
+}
+
+#[test]
+fn problems_name_the_file_and_line() {
+    let dir = folder(&[
+        (FILE_NAME, "include: [lab/media.yaml]\n"),
+        ("lab/media.yaml", "groups:\n  - name: Media\n    services:\n      - name: Bad\n        url: ftp://x\n"),
+    ]);
+    let e = load_dir(&dir).unwrap_err();
+    assert_eq!(e[0].file.as_deref(), Some("lab/media.yaml"));
+    assert_eq!(e[0].line, Some(5));
+    assert!(e[0].to_string().starts_with("lab/media.yaml: line 5"), "{}", e[0]);
+
+    let dir =
+        folder(&[(FILE_NAME, "include: [lab/x.yaml]\n"), ("lab/x.yaml", "groups:\n  - name: A\n    servces: []\n")]);
+    let e = load_dir(&dir).unwrap_err();
+    assert_eq!((e[0].file.as_deref(), e[0].line), (Some("lab/x.yaml"), Some(3)), "{e:?}");
+}
+
+#[test]
+fn a_missing_include_is_an_error_at_its_line() {
+    let dir = folder(&[(FILE_NAME, "title: x\ninclude:\n  - lab/nope.yaml\n")]);
+    let e = load_dir(&dir).unwrap_err();
+    assert!(e[0].message.contains("does not exist"), "{e:?}");
+    assert_eq!((e[0].file.as_deref(), e[0].line), (Some(FILE_NAME), Some(3)));
+}
+
+#[test]
+fn includes_cannot_leave_the_folder() {
+    let outer = folder(&[("secret.yaml", "groups:\n  - name: Leak\n    services: [{name: S, url: 'http://s'}]\n")]);
+    let inner = outer.path().join("conf");
+    std::fs::create_dir(&inner).unwrap();
+    for bad in
+        ["../secret.yaml", "lab/../../secret.yaml", "/etc/passwd.yaml", "C:/Windows/x.yaml", r"\\server\share\x.yaml"]
+    {
+        std::fs::write(inner.join(FILE_NAME), format!("include: ['{bad}']\n")).unwrap();
+        let e = load(&inner.join(FILE_NAME)).outcome.unwrap_err();
+        assert!(e[0].message.contains("outside the config folder"), "{bad}: {e:?}");
+    }
+    std::fs::write(inner.join(FILE_NAME), "include: ['../*.yaml']\n").unwrap();
+    assert!(load(&inner.join(FILE_NAME)).outcome.is_err(), "globs cannot climb out either");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_cannot_leave_the_folder() {
+    let outer = folder(&[("secret.yaml", "groups:\n  - name: Leak\n")]);
+    let inner = outer.path().join("conf");
+    std::fs::create_dir(&inner).unwrap();
+    std::os::unix::fs::symlink(outer.path().join("secret.yaml"), inner.join("link.yaml")).unwrap();
+    std::fs::write(inner.join(FILE_NAME), "include: [link.yaml]\n").unwrap();
+    let e = load(&inner.join(FILE_NAME)).outcome.unwrap_err();
+    assert!(e[0].message.contains("outside the config folder"), "{e:?}");
+}
+
+#[test]
+fn loops_and_odd_entries_are_reported() {
+    let dir = folder(&[
+        (FILE_NAME, "include: [a.yaml]\n"),
+        ("a.yaml", "include: [b.yaml]\n"),
+        ("b.yaml", "include: [a.yaml]\n"),
+    ]);
+    let e = load_dir(&dir).unwrap_err();
+    assert!(e[0].message.contains("loop"), "{e:?}");
+
+    let dir = folder(&[(FILE_NAME, "include: [notes.txt, '']\n"), ("notes.txt", "x")]);
+    let e = load_dir(&dir).unwrap_err();
+    assert!(e.iter().any(|p| p.message.contains("not a .yaml")), "{e:?}");
+    assert!(e.iter().any(|p| p.message.contains("empty")), "{e:?}");
+}
+
+#[test]
+fn soft_problems_with_includes_are_warnings() {
+    let dir = folder(&[
+        (FILE_NAME, "include: ['lab/*.yaml', lab/a.yaml, 'empty/*.yaml']\n"),
+        ("lab/a.yaml", "title: Not here\n"),
+    ]);
+    let (_, w) = load_dir(&dir).unwrap();
+    let all: Vec<String> = w.iter().map(|p| p.to_string()).collect();
+    assert!(all.iter().any(|m| m.contains("matches no files")), "{all:?}");
+    assert!(all.iter().any(|m| m.contains("more than once")), "{all:?}");
+    assert!(all.iter().any(|m| m.contains("Only yavka.yaml sets the title")), "{all:?}");
+}
+
+#[test]
+fn the_same_service_twice_across_files_is_an_error() {
+    let dir = folder(&[
+        (FILE_NAME, "include: [a.yaml]\ngroups:\n  - name: Media\n    services: [{name: Plex, url: 'http://a'}]\n"),
+        ("a.yaml", "groups:\n  - name: media\n    services: [{name: plex, url: 'http://b'}]\n"),
+    ]);
+    let e = load_dir(&dir).unwrap_err();
+    assert!(e[0].message.contains("two services"), "{e:?}");
+    assert_eq!(e[0].file.as_deref(), Some("a.yaml"));
+}
+
+#[test]
+fn store_reloads_when_an_included_file_changes_or_appears() {
+    let dir = folder(&[
+        (FILE_NAME, "include: ['lab/*.yaml']\n"),
+        ("lab/a.yaml", "groups:\n  - name: A\n    services: [{name: One, url: 'http://1'}]\n"),
+    ]);
+    let store = store::LabStore::open(dir.path().join(FILE_NAME));
+    assert_eq!(store.snapshot().dashboard.service_count(), 1);
+    assert_eq!(store.snapshot().files, 2);
+    assert!(!store.reload());
+
+    std::fs::write(
+        dir.path().join("lab/a.yaml"),
+        "groups:\n  - name: A\n    services: [{name: One, url: 'http://1'}, {name: Two, url: 'http://2'}]\n",
+    )
+    .unwrap();
+    assert!(store.reload(), "an edit to an included file reloads");
+    assert_eq!(store.snapshot().dashboard.service_count(), 2);
+
+    std::fs::write(
+        dir.path().join("lab/b.yaml"),
+        "groups:\n  - name: B\n    services: [{name: Three, url: 'http://3'}]\n",
+    )
+    .unwrap();
+    assert!(store.reload(), "a new file matching the glob reloads");
+    let s = store.snapshot();
+    assert_eq!(s.dashboard.service_count(), 3);
+    assert_eq!(s.files, 3);
+
+    std::fs::write(dir.path().join("lab/b.yaml"), "groups: [oops\n").unwrap();
+    assert!(store.reload());
+    let s = store.snapshot();
+    assert_eq!(s.dashboard.service_count(), 3, "last good version kept");
+    assert_eq!(s.errors[0].file.as_deref(), Some("lab/b.yaml"));
 }

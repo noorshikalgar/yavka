@@ -1,16 +1,17 @@
-//! Keeps the current dashboard, reloads it when `yavka.yaml` changes, and
-//! keeps the last good version when a save breaks something.
+//! Keeps the current dashboard, reloads it when `yavka.yaml` or any file it
+//! includes changes, and keeps the last good version when a save breaks
+//! something.
 //!
-//! The file is polled (every 2 s) rather than watched with inotify: polling
+//! Files are polled (every 2 s) rather than watched with inotify: polling
 //! also works for bind mounts, network shares and editors that replace files.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use serde::Serialize;
 
-use super::{Dashboard, Problem, SCHEMA_NAME, STARTER, parse, schema_json};
+use super::{Dashboard, Problem, SCHEMA_NAME, STARTER, include, load, schema_json};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
@@ -19,30 +20,34 @@ pub struct Snapshot {
     pub dashboard: Arc<Dashboard>,
     /// When the shown dashboard was read (seconds since 1970), if ever.
     pub loaded_at: Option<i64>,
-    /// Errors in the file as it is now. When there are any, `dashboard` is
-    /// the last version that worked.
+    /// Errors in the files as they are now. When there are any, `dashboard`
+    /// is the last version that worked.
     pub errors: Vec<Problem>,
     pub warnings: Vec<Problem>,
+    /// How many files the config is made of.
+    pub files: usize,
+}
+
+/// What the last load read, so the next poll knows what to look at.
+#[derive(Default)]
+struct Watched {
+    files: Vec<PathBuf>,
+    patterns: Vec<String>,
+    fingerprint: Option<blake3::Hash>,
 }
 
 pub struct LabStore {
     path: PathBuf,
     snap: RwLock<Arc<Snapshot>>,
-    seen: RwLock<Option<Fingerprint>>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-struct Fingerprint {
-    modified: Option<SystemTime>,
-    len: u64,
-    hash: blake3::Hash,
+    watched: RwLock<Watched>,
 }
 
 impl LabStore {
-    /// Prepares the folder (starter file and schema) and loads the file.
+    /// Prepares the folder (starter file and schema) and loads the config.
     pub fn open(path: PathBuf) -> Self {
         prepare(&path);
         let store = Self {
+            watched: RwLock::new(Watched { files: vec![path.clone()], ..Default::default() }),
             path,
             snap: RwLock::new(Arc::new(Snapshot {
                 revision: 0,
@@ -50,8 +55,8 @@ impl LabStore {
                 loaded_at: None,
                 errors: vec![],
                 warnings: vec![],
+                files: 0,
             })),
-            seen: RwLock::new(None),
         };
         store.reload();
         store
@@ -65,44 +70,51 @@ impl LabStore {
         self.snap.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Reads the file if it changed since the last look. Returns true when
-    /// the snapshot changed.
+    /// Loads again if any file changed since the last look. Returns true
+    /// when the snapshot changed.
     pub fn reload(&self) -> bool {
-        let read = read_file(&self.path);
-        let fp = read.as_ref().ok().map(|(fp, _)| fp.clone());
         {
-            let mut seen = self.seen.write().unwrap_or_else(|e| e.into_inner());
-            if fp.is_some() && *seen == fp {
+            let w = self.watched.read().unwrap_or_else(|e| e.into_inner());
+            let now = include::fingerprint(&w.files, &w.patterns);
+            if w.fingerprint == Some(now) {
                 return false;
             }
-            *seen = fp;
+        }
+        let l = load(&self.path);
+        {
+            let mut w = self.watched.write().unwrap_or_else(|e| e.into_inner());
+            w.fingerprint = Some(include::fingerprint(&l.files, &l.patterns));
+            w.files = l.files.clone();
+            w.patterns = l.patterns;
         }
         let cur = self.snapshot();
-        let next = match read {
-            Err(msg) => Snapshot { errors: vec![problem(msg)], ..(*cur).clone() },
-            Ok((_, text)) => match parse(&text) {
-                Ok((dashboard, warnings)) => Snapshot {
-                    revision: cur.revision,
-                    dashboard: Arc::new(dashboard),
-                    loaded_at: Some(crate::db::now()),
-                    errors: vec![],
-                    warnings,
-                },
-                Err(errors) => Snapshot { errors, ..(*cur).clone() },
+        let next = match l.outcome {
+            Ok((dashboard, warnings)) => Snapshot {
+                revision: cur.revision,
+                dashboard: Arc::new(dashboard),
+                loaded_at: Some(crate::db::now()),
+                errors: vec![],
+                warnings,
+                files: l.files.len(),
             },
+            Err(errors) => Snapshot { errors, files: l.files.len(), ..(*cur).clone() },
         };
-        if next.dashboard == cur.dashboard && next.errors == cur.errors && next.warnings == cur.warnings {
+        if next.dashboard == cur.dashboard
+            && next.errors == cur.errors
+            && next.warnings == cur.warnings
+            && next.files == cur.files
+            && cur.revision > 0
+        {
             return false;
         }
         match next.errors.first() {
             Some(e) => tracing::warn!(
-                "{} has {} problem(s); keeping the last good version. First: {e}",
-                self.path.display(),
+                "the config has {} problem(s); keeping the last good version. First: {e}",
                 next.errors.len()
             ),
             None => tracing::info!(
-                "{} loaded: {} services in {} groups, {} bookmarks{}",
-                self.path.display(),
+                "config loaded from {} file(s): {} services in {} groups, {} bookmarks{}",
+                next.files,
                 next.dashboard.service_count(),
                 next.dashboard.groups.len(),
                 next.dashboard.bookmarks.len(),
@@ -126,30 +138,6 @@ impl LabStore {
             }
         });
     }
-}
-
-fn problem(msg: String) -> Problem {
-    Problem { severity: super::Severity::Error, message: msg, line: None, column: None }
-}
-
-fn read_file(path: &Path) -> Result<(Fingerprint, String), String> {
-    let meta = std::fs::metadata(path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => {
-            format!("{} is missing. Yavka keeps showing the last version that worked.", path.display())
-        }
-        _ => format!("Cannot read {}: {e}", path.display()),
-    })?;
-    if meta.len() as usize > super::MAX_FILE_BYTES {
-        return Err(format!(
-            "{} is over {} KB. That is too big for a config.",
-            path.display(),
-            super::MAX_FILE_BYTES / 1024
-        ));
-    }
-    let bytes = std::fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-    let fp = Fingerprint { modified: meta.modified().ok(), len: meta.len(), hash: blake3::hash(&bytes) };
-    let text = String::from_utf8(bytes).map_err(|_| format!("{} is not UTF-8 text.", path.display()))?;
-    Ok((fp, text))
 }
 
 /// Writes the starter config if there is none, and keeps the schema next to it
