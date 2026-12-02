@@ -1,0 +1,26 @@
+# Yavka with Docker Compose (or as a Portainer stack).
+#   docker compose -f deploy/docker-compose.yml up -d
+# Then open http://<host>:8470
+
+services:
+  yavka:
+    image: yavka:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: yavka
+    restart: unless-stopped
+    ports:
+      - "8470:8470"
+    volumes:
+      - yavka-data:/data
+    environment:
+      TZ: Etc/UTC
+    # Yavka needs no extra privileges.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  yavka-data:

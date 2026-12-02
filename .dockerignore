@@ -1,0 +1,10 @@
+target
+target-*
+data
+data-*
+web/node_modules
+web/build
+web/.svelte-kit
+docs
+.git
+.env
