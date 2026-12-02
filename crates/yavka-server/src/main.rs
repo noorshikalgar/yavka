@@ -44,10 +44,43 @@ fn main() -> anyhow::Result<std::process::ExitCode> {
             println!("yavka {}", app::VERSION);
             return Ok(std::process::ExitCode::SUCCESS);
         }
+        Some("reset-password") => {
+            let user = std::env::args().nth(2);
+            return tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(reset_password(user));
+        }
+        Some("help" | "--help" | "-h") => {
+            println!(
+                "yavka {}\n\n\
+                 yavka                          run the server\n\
+                 yavka reset-password [USER]    set a new random password and sign USER out everywhere\n\
+                 yavka healthcheck              exit 0 if the local server answers (for Docker)\n\
+                 yavka --version                print the version",
+                app::VERSION
+            );
+            return Ok(std::process::ExitCode::SUCCESS);
+        }
         _ => {}
     }
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve())?;
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// `yavka reset-password [USER]`: for when the password is forgotten.
+/// Needs access to the data folder, e.g. `docker exec yavka /yavka reset-password asha`.
+async fn reset_password(user: Option<String>) -> anyhow::Result<std::process::ExitCode> {
+    let cfg = Config::from_env()?;
+    let db = db::open(&cfg.data_dir).await?;
+    match auth::reset_password(&db, user.as_deref()).await {
+        Ok((username, password)) => {
+            println!("New password for {username}: {password}");
+            println!("All of {username}'s sessions were signed out. Change this password after signing in.");
+            Ok(std::process::ExitCode::SUCCESS)
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            Ok(std::process::ExitCode::FAILURE)
+        }
+    }
 }
 
 async fn serve() -> anyhow::Result<()> {

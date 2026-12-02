@@ -388,3 +388,42 @@ async fn changing_the_password_ends_other_sessions() {
     assert_eq!(h.login("asha", PASS).await.status, StatusCode::BAD_REQUEST);
     assert_eq!(h.login("asha", "green lamp in fog").await.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn reset_password_from_the_command_line() {
+    let h = harness().await;
+    let err = crate::auth::reset_password(&h.state.db, None).await.unwrap_err().to_string();
+    assert!(err.contains("not set up"), "{err}");
+
+    let token = h.setup().await;
+    let err = crate::auth::reset_password(&h.state.db, Some("nobody")).await.unwrap_err().to_string();
+    assert!(err.contains("asha"), "lists the users: {err}");
+
+    let (user, pw) = crate::auth::reset_password(&h.state.db, None).await.unwrap();
+    assert_eq!(user, "asha");
+    assert!(pw.len() >= 20 && pw.chars().filter(|c| *c == '-').count() == 3, "{pw}");
+    assert_eq!(h.get("/api/auth/me", Some(&token)).await.status, StatusCode::UNAUTHORIZED, "old sessions end");
+    assert_eq!(h.login("asha", PASS).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(h.login("asha", &pw).await.status, StatusCode::OK);
+    assert!(h.audit_events().await.contains(&"password_reset".to_string()));
+}
+
+#[tokio::test]
+async fn session_endpoint_answers_in_one_call() {
+    let h = harness().await;
+    let r = h.get("/api/session", None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["needs_setup"], true);
+    assert_eq!(r.json()["user"], Value::Null);
+    assert_eq!(r.json()["version"], crate::app::VERSION);
+
+    let token = h.setup().await;
+    let r = h.get("/api/session", Some(&token)).await;
+    assert_eq!(r.json()["needs_setup"], false);
+    assert_eq!(r.json()["user"]["username"], "asha");
+
+    let r = h.get("/api/session", Some("expired-or-forged")).await;
+    assert_eq!(r.status, StatusCode::OK, "a bad cookie is not an error here");
+    assert_eq!(r.json()["user"], Value::Null);
+    assert_eq!(r.json()["needs_setup"], false);
+}

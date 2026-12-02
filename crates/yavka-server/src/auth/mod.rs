@@ -28,6 +28,22 @@ pub fn routes() -> Router<AppState> {
         .route("/auth/logout", post(logout))
         .route("/auth/me", get(me))
         .route("/auth/password", post(change_password))
+        .route("/session", get(session_info))
+}
+
+/// Everything the web app needs to decide where a visitor belongs, in one
+/// answer that is always 200: setup needed, signed in (and as whom), version.
+async fn session_info(State(st): State<AppState>, jar: CookieJar) -> AppResult<Json<Value>> {
+    let user = match jar.get(session::COOKIE) {
+        Some(c) => session::lookup(&st.db, c.value()).await?,
+        None => None,
+    };
+    let needs_setup = user.is_none() && needs_setup(&st.db).await?;
+    Ok(Json(json!({
+        "version": crate::app::VERSION,
+        "needs_setup": needs_setup,
+        "user": user.as_ref().map(me_json),
+    })))
 }
 
 pub async fn needs_setup(db: &SqlitePool) -> Result<bool, sqlx::Error> {
@@ -35,14 +51,52 @@ pub async fn needs_setup(db: &SqlitePool) -> Result<bool, sqlx::Error> {
     Ok(n == 0)
 }
 
-/// Eight characters from an alphabet without look-alikes (no 0/O, 1/I/L, U),
-/// shown as `XXXX-XXXX`. About 40 bits: unguessable behind the rate limit.
-pub fn generate_setup_code() -> String {
-    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTVWXYZ";
-    let mut bytes = [0u8; 8];
+/// Characters without look-alikes (no 0/O, 1/I/L, U).
+const ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+fn random_chars(n: usize) -> String {
+    let mut bytes = vec![0u8; n];
     OsRng.fill_bytes(&mut bytes);
-    let s: String = bytes.iter().map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char).collect();
+    bytes.iter().map(|b| ALPHABET[*b as usize % ALPHABET.len()] as char).collect()
+}
+
+/// Eight characters, shown as `XXXX-XXXX`. About 40 bits: unguessable behind the rate limit.
+pub fn generate_setup_code() -> String {
+    let s = random_chars(8);
     format!("{}-{}", &s[..4], &s[4..])
+}
+
+/// Sets a new random password (about 100 bits) and ends all the user's
+/// sessions. With no username, works when there is exactly one account.
+pub async fn reset_password(db: &SqlitePool, username: Option<&str>) -> anyhow::Result<(String, String)> {
+    let names: Vec<String> = sqlx::query_scalar("SELECT username FROM users ORDER BY id").fetch_all(db).await?;
+    let username = match username.map(|u| u.trim().to_lowercase()) {
+        Some(u) if names.contains(&u) => u,
+        Some(u) => anyhow::bail!("There is no user {u:?}. Users: {}", list(&names)),
+        None if names.len() == 1 => names[0].clone(),
+        None if names.is_empty() => anyhow::bail!("Yavka is not set up yet: open it in a browser to create the admin."),
+        None => anyhow::bail!("Say which user: yavka reset-password <USER>. Users: {}", list(&names)),
+    };
+    let s = random_chars(20);
+    let password = format!("{}-{}-{}-{}", &s[..5], &s[5..10], &s[10..15], &s[15..]).to_lowercase();
+    let pw = password.clone();
+    let hash = tokio::task::spawn_blocking(move || password::hash(&pw)).await??;
+    sqlx::query("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE username = ?")
+        .bind(hash)
+        .bind(now())
+        .bind(&username)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = ?)")
+        .bind(&username)
+        .execute(db)
+        .await?;
+    audit(db, Some(&username), "password_reset", Some("from the command line")).await;
+    Ok((username, password))
+}
+
+fn list(names: &[String]) -> String {
+    if names.is_empty() { "none".into() } else { names.join(", ") }
 }
 
 /// Usernames: 2 to 32 of a-z, 0-9, dot, dash, underscore; starts with a letter or digit.
@@ -96,7 +150,7 @@ async fn setup(
         st.limiter.fail(&key);
         audit(&st.db, None, "setup_failed", Some(&format!("wrong setup code from {ip}"))).await;
         return Err(AppError::Forbidden(
-            "That setup code is not right. It is printed in Yavka's log: run `docker logs yavka`.".into(),
+            "That setup code is not right. Yavka prints it in its log; with Docker, run: docker logs yavka".into(),
         ));
     }
     let username = check_username(&b.username)?;
