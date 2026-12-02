@@ -12,6 +12,12 @@ export class Live {
 	connection = $state<Connection>('connecting');
 	/** The machine's CPU, memory, disks and network; null until the first sample. */
 	host = $state<HostStats | null>(null);
+	/** When the live stream dropped (seconds since 1970), while it is down. */
+	downSince = $state<number | null>(null);
+	/** Why the health status could not be read, while it cannot. */
+	statusError = $state<string | null>(null);
+	/** Why the host stats could not be read, when there are none to show. */
+	hostError = $state<string | null>(null);
 	/** Seconds since 1970, ticking, for "4 min ago". */
 	now = $state(Date.now() / 1000);
 	/** Called when the config changed or the session ended. */
@@ -19,6 +25,7 @@ export class Live {
 	private es: EventSource | null = null;
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private skew = 0;
+	private retry: ReturnType<typeof setTimeout> | undefined;
 
 	start(hooks: { dashboard?: () => void; signout?: () => void }) {
 		this.hooks = hooks;
@@ -31,13 +38,24 @@ export class Live {
 		this.es?.close();
 		this.es = null;
 		clearInterval(this.timer);
+		clearTimeout(this.retry);
 	}
 
 	/** Everything again, e.g. after a reconnect. */
 	async refresh() {
+		clearTimeout(this.retry);
+		const host = fetchHost().then(
+			(h) => {
+				this.host = h;
+				this.hostError = null;
+			},
+			(e) => {
+				if (!this.host) this.hostError = e instanceof Error ? e.message : 'The host stats could not be read.';
+			}
+		);
 		try {
-			const [s, e, h] = await Promise.all([fetchStatus(), fetchEvents(100), fetchHost().catch(() => null)]);
-			if (h) this.host = h;
+			const [s, e] = await Promise.all([fetchStatus(), fetchEvents(100)]);
+			this.statusError = null;
 			// Use the server's clock for "ago", in case this device's clock is off.
 			this.skew = s.now - Date.now() / 1000;
 			this.now = s.now;
@@ -45,9 +63,12 @@ export class Live {
 			for (const id of [...this.statuses.keys()]) if (!ids.has(id)) this.statuses.delete(id);
 			for (const x of s.services) this.statuses.set(x.id, x);
 			this.events = e.events;
-		} catch {
-			/* the heartbeat and the layout deal with a server that is gone */
+		} catch (e) {
+			// Tiles keep what they show; try again soon.
+			this.statusError = e instanceof Error ? e.message : 'The health status could not be read.';
+			this.retry = setTimeout(() => void this.refresh(), 15_000);
 		}
+		await host;
 	}
 
 	put(s: Status) {
@@ -61,6 +82,7 @@ export class Live {
 		es.addEventListener('hello', () => {
 			const wasDown = this.connection === 'reconnecting';
 			this.connection = 'live';
+			this.downSince = null;
 			if (wasDown) void this.refresh();
 		});
 		es.addEventListener('status', (m) => this.put(JSON.parse((m as MessageEvent).data)));
@@ -80,7 +102,9 @@ export class Live {
 		});
 		es.onerror = () => {
 			// EventSource retries by itself; say so in the header meanwhile.
-			if (this.es === es) this.connection = 'reconnecting';
+			if (this.es !== es) return;
+			if (this.connection !== 'reconnecting') this.downSince = Date.now() / 1000 + this.skew;
+			this.connection = 'reconnecting';
 		};
 	}
 }

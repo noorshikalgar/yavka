@@ -43,19 +43,33 @@ export const fetchDashboard = (fetcher?: typeof fetch) => getJson<Dashboard>('/a
 
 export const serviceCount = (groups: Group[]) => groups.reduce((n, g) => n + g.services.length, 0);
 
-/** Every word must match something: name, host, group, description or a tag. */
-export function filterGroups(groups: Group[], query: string): Group[] {
+/** The words a state can be found by: "down" finds every down service. */
+const STATE_WORDS: Record<string, string> = { up: 'up online', slow: 'slow', down: 'down offline', pending: 'checking pending' };
+
+/**
+ * Every word must match something: name, host, group, description, tag,
+ * container, or (with `stateOf`) the state, like "down" or "slow".
+ */
+export function filterGroups(groups: Group[], query: string, stateOf?: (id: string) => string | undefined): Group[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return groups;
 	return groups
 		.map((g) => ({
 			...g,
 			services: g.services.filter((s) => {
-				const hay = [s.name, s.host, g.name, s.description ?? '', s.container ?? '', ...s.tags].join(' ').toLowerCase();
+				const state = s.checked ? (STATE_WORDS[stateOf?.(s.id) ?? ''] ?? '') : 'unchecked';
+				const hay = [s.name, s.host, g.name, s.description ?? '', s.container ?? '', ...s.tags, state].join(' ').toLowerCase();
 				return words.every((w) => hay.includes(w));
 			})
 		}))
 		.filter((g) => g.services.length > 0);
+}
+
+/** Bookmarks whose name or host has every word. */
+export function filterLinks(links: Link[], query: string): Link[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) return links;
+	return links.filter((l) => words.every((w) => `${l.name} ${l.host}`.toLowerCase().includes(w)));
 }
 
 /** "config.yml, line 3, column 5" */
