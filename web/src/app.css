@@ -1,0 +1,172 @@
+/* Yavka design tokens. See docs/design/spec.md.
+   Rules, checked by src/lib/tokens.test.ts for every theme:
+   - every text colour is at least 4.5:1 on every surface (WCAG 1.4.3 AA);
+   - graph lines and meaningful icons are at least 3:1 (WCAG 1.4.11). */
+
+/* ---------- theme: readable (default) ----------
+   Sampled from a terminal still, lifted for screens. */
+:root,
+[data-theme='readable'] {
+	--bg: #0c0c0c;
+	--tile: #111111;
+	--raise: #161616;
+	--hover: #1a1a1a;
+	--line: #2a2a2a;
+	--line-2: #4a4a4a;
+
+	--text: #dbdbdb;
+	--text-2: #b4b4b4;
+	--muted: #9a9a9a;
+	--faint: #8a8a8a;
+	--graph: #6e6e6e;
+
+	--accent: #d7a85d;
+	--accent-bg: rgba(215, 168, 93, 0.12);
+	--accent-line: rgba(215, 168, 93, 0.5);
+	--ok: #96be61;
+	--ok-bg: rgba(150, 190, 97, 0.1);
+	--warn: #d7a85d;
+	--warn-bg: rgba(215, 168, 93, 0.12);
+	--warn-line: rgba(215, 168, 93, 0.5);
+	--down: #f0614f;
+	--down-bg: rgba(240, 97, 79, 0.12);
+	--down-line: rgba(240, 97, 79, 0.5);
+	--second: #ccb67d;
+}
+
+/* ---------- theme: black metal (Bathory) ----------
+   base16 Black Metal by metalelf0, Bathory variant. */
+[data-theme='black-metal'] {
+	--bg: #000000;
+	--tile: #121212;
+	--raise: #161616;
+	--hover: #1c1c1c;
+	--line: #262626;
+	--line-2: #444444;
+
+	--text: #c1c1c1;
+	--text-2: #b0b0b0;
+	--muted: #999999;
+	--faint: #8a8a8a;
+	--graph: #6a6a6a;
+
+	--accent: #e78a53;
+	--accent-bg: rgba(231, 138, 83, 0.12);
+	--accent-line: rgba(231, 138, 83, 0.5);
+	--ok: #7aa3a3;
+	--ok-bg: rgba(95, 135, 135, 0.16);
+	--warn: #e78a53;
+	--warn-bg: rgba(231, 138, 83, 0.12);
+	--warn-line: rgba(231, 138, 83, 0.5);
+	--down: #ef5d55;
+	--down-bg: rgba(239, 93, 85, 0.12);
+	--down-line: rgba(239, 93, 85, 0.5);
+	--second: #fbcb97;
+}
+
+/* ---------- shared tokens ---------- */
+:root {
+	--sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+	--mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+
+	/* 4/8 spacing grid */
+	--s1: 4px;
+	--s2: 8px;
+	--s3: 12px;
+	--s4: 16px;
+	--s5: 24px;
+	--s6: 32px;
+	--s7: 48px;
+
+	/* type scale: nothing below 12.5px */
+	--t-xs: 12.5px;
+	--t-sm: 13px;
+	--t-md: 14px;
+	--t-base: 15px;
+	--t-lg: 16.5px;
+	--t-xl: 17px;
+	--t-2xl: 28px;
+	--t-3xl: 38px;
+
+	--r-sm: 4px;
+	--r-md: 6px;
+	--r-lg: 8px;
+
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--fast: 200ms;
+	--slow: 400ms;
+
+	color-scheme: dark;
+}
+
+/* ---------- base ---------- */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+html,
+body {
+	margin: 0;
+}
+body {
+	background: var(--bg);
+	color: var(--text);
+	font: var(--t-base) / 1.55 var(--sans);
+	font-variant-numeric: tabular-nums;
+	min-height: 100vh;
+	overflow-x: hidden;
+	-webkit-font-smoothing: antialiased;
+}
+a {
+	color: inherit;
+}
+button {
+	font: inherit;
+	color: inherit;
+}
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+::selection {
+	background: var(--accent);
+	color: var(--bg);
+}
+.mono {
+	font-family: var(--mono);
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+kbd {
+	font: 600 12.5px/1 var(--mono);
+	color: var(--text);
+	background: var(--raise);
+	border: 1px solid var(--line-2);
+	border-bottom-width: 2px;
+	padding: 3px 6px;
+	border-radius: var(--r-sm);
+}
+
+/* Icons from @lucide/svelte: one transition so hover nudges stay simple. */
+.lucide {
+	flex: none;
+	transition:
+		transform var(--fast) var(--ease),
+		color var(--fast);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
