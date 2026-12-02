@@ -44,10 +44,11 @@ async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
     let db = crate::db::open_memory().await;
     let dir = tempfile::tempdir().unwrap();
     let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().to_path_buf()));
-    let checks = crate::checks::Engine::new(db.clone(), lab.clone()).unwrap();
+    let docker = crate::docker::Discovery::new(None, lab.clone());
+    let checks = crate::checks::Engine::new(db.clone(), lab.clone(), docker.clone()).unwrap();
     let roots = crate::host::read::Roots { proc: dir.path().join("no-proc"), sys: dir.path().join("no-sys") };
     let host = crate::host::Host::new(roots, dir.path().to_path_buf(), lab.clone());
-    let state = AppState::new(db, c, lab, checks, host, Some(CODE.into()));
+    let state = AppState::new(db, c, lab, checks, host, docker, Some(CODE.into()));
     Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }
 
@@ -542,4 +543,34 @@ async fn host_stats_need_a_session_and_explain_themselves() {
     assert_eq!(r.json()["available"], false, "the harness has no /proc");
     assert!(r.json()["reason"].as_str().is_some_and(|s| !s.is_empty()));
     assert_eq!(r.json()["show"], true);
+}
+
+#[tokio::test]
+async fn docker_suggestions_and_labelled_tiles() {
+    let h = harness().await;
+    let token = h.setup().await;
+    assert_eq!(h.get("/api/docker", None).await.status, StatusCode::UNAUTHORIZED);
+    let r = h.get("/api/docker", Some(&token)).await;
+    assert_eq!(r.json()["enabled"], false);
+    let raw = serde_json::json!([
+        { "Id": "aaaaaaaaaaaaaaaa", "Names": ["/sonarr"], "Image": "linuxserver/sonarr", "State": "running",
+          "Status": "Up 1 hour", "Ports": [{ "PrivatePort": 8989, "PublicPort": 8989, "Type": "tcp" }] },
+        { "Id": "bbbbbbbbbbbbbbbb", "Names": ["/grafana"], "Image": "grafana/grafana", "State": "running",
+          "Status": "Up 1 hour", "Ports": [{ "PrivatePort": 3000, "PublicPort": 3001, "Type": "tcp" }],
+          "Labels": { "yavka.enable": "true", "yavka.group": "Metrics" } }
+    ]);
+    let list: Vec<crate::docker::client::RawContainer> = serde_json::from_value(raw).unwrap();
+    h.state.docker.apply(Ok(list.into_iter().map(crate::docker::labels::Container::from_raw).collect()));
+    let r = h.get("/api/docker", Some(&token)).await.json();
+    let names: Vec<&str> = r["suggestions"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["sonarr"], "the labelled container is a tile, not a suggestion");
+    let d = h.get("/api/dashboard", Some(&token)).await.json();
+    let metrics =
+        d["groups"].as_array().unwrap().iter().find(|g| g["name"] == "Metrics").expect("a group from the label");
+    let s = &metrics["services"][0];
+    assert_eq!(
+        (s["name"].as_str(), s["port"].as_u64(), s["container"].as_str()),
+        (Some("grafana"), Some(3001), Some("grafana"))
+    );
+    assert_eq!(s["url"], "");
 }

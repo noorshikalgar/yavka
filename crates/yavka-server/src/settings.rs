@@ -44,6 +44,10 @@ pub struct Settings {
     /// `/host/proc` with the host's /proc mounted there) and `YAVKA_HOST_SYS`.
     pub host_proc: PathBuf,
     pub host_sys: PathBuf,
+    /// Where to read containers from, for tiles from Docker labels.
+    /// `YAVKA_DOCKER`: `unix:///var/run/docker.sock` or `tcp://socket-proxy:2375`.
+    /// Off when unset.
+    pub docker: Option<crate::docker::client::Endpoint>,
 }
 
 impl Settings {
@@ -82,7 +86,23 @@ impl Settings {
         };
         let host_proc = dir("YAVKA_HOST_PROC").unwrap_or_else(|| PathBuf::from("/proc"));
         let host_sys = dir("YAVKA_HOST_SYS").unwrap_or_else(|| PathBuf::from("/sys"));
-        Ok(Self { bind, data_dir, web_dir, config_dir, allowed_hosts, setup_code, cookie_secure, host_proc, host_sys })
+        let docker = match get("YAVKA_DOCKER").map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+            None => None,
+            Some(v) if matches!(v.to_ascii_lowercase().as_str(), "false" | "off" | "no" | "0") => None,
+            Some(v) => Some(crate::docker::client::Endpoint::parse(&v).map_err(|e| anyhow::anyhow!(e))?),
+        };
+        Ok(Self {
+            bind,
+            data_dir,
+            web_dir,
+            config_dir,
+            allowed_hosts,
+            setup_code,
+            cookie_secure,
+            host_proc,
+            host_sys,
+            docker,
+        })
     }
 }
 
@@ -130,6 +150,17 @@ mod tests {
         assert!(c.allowed_hosts.is_empty());
         assert!(c.setup_code.is_none());
         assert_eq!(c.cookie_secure, CookieSecure::Auto);
+        assert!(c.docker.is_none());
+    }
+
+    #[test]
+    fn docker_endpoint() {
+        use crate::docker::client::Endpoint;
+        let c = with(&[("YAVKA_DOCKER", "unix:///var/run/docker.sock")]).unwrap();
+        assert_eq!(c.docker, Some(Endpoint::Unix("/var/run/docker.sock".into())));
+        assert!(with(&[("YAVKA_DOCKER", "off")]).unwrap().docker.is_none());
+        let err = with(&[("YAVKA_DOCKER", "docker.sock")]).unwrap_err().to_string();
+        assert!(err.contains("YAVKA_DOCKER"), "{err}");
     }
 
     #[test]

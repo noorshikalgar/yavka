@@ -32,6 +32,8 @@
 	import Alert from '#lib/components/Alert.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
 	import HostPanel from '#lib/components/HostPanel.svelte';
+	import DockerPanel from '#lib/components/DockerPanel.svelte';
+	import { fetchDocker, type DockerInfo } from '#lib/docker.ts';
 	import Scope from '#lib/components/Scope.svelte';
 	import { Live } from '#lib/live.svelte.ts';
 	import { ago, chips, duration, headline, issues, pct, summarize } from '#lib/health.ts';
@@ -74,6 +76,17 @@
 		if (onlyProblems && problems.length === 0) onlyProblems = false;
 	});
 	const connState = $derived(live.connection === 'live' ? 'online' : 'checking');
+
+	// Docker, for admins: read again whenever the dashboard changes.
+	let docker = $state<DockerInfo | null>(null);
+	$effect(() => {
+		if (!entry?.me.is_admin || dash?.revision == null) return;
+		fetchDocker()
+			.then((d) => (docker = d))
+			.catch(() => {
+				/* the panel keeps what it had */
+			});
+	});
 
 	const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard && window.isSecureContext;
 
@@ -349,6 +362,7 @@ bookmarks:
 						</div>
 						<aside>
 							<HostPanel stats={live.host} />
+							{#if docker?.enabled}<DockerPanel info={docker} />{/if}
 							<ActivityList events={live.events} now={live.now} />
 							{#if dash.bookmarks.length}<Bookmarks links={dash.bookmarks} />{/if}
 						</aside>

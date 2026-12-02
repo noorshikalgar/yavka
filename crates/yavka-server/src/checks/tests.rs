@@ -12,6 +12,13 @@ use crate::lab::check::{CheckSpec, Probe, default_expect};
 fn ok(ms: u32) -> Outcome {
     Outcome { ok: true, latency_ms: Some(ms), code: Some(200), error: None }
 }
+/// Clients with Docker discovery off (the store's folder is leaked: tests only).
+fn clients() -> Clients {
+    let dir = tempfile::tempdir().unwrap().keep();
+    let lab = Arc::new(crate::lab::store::LabStore::open(dir));
+    Clients::new(crate::docker::Discovery::new(None, lab)).unwrap()
+}
+
 fn bad() -> Outcome {
     Outcome { ok: false, latency_ms: None, code: None, error: Some("Connection refused".into()) }
 }
@@ -77,7 +84,7 @@ fn http(url: String) -> CheckSpec {
 #[tokio::test]
 async fn http_probes() {
     let (base, _h) = test_server().await;
-    let c = Clients::new().unwrap();
+    let c = clients();
 
     let o = run(&http(format!("{base}/ok")), &c).await;
     assert!(o.ok && o.code == Some(200) && o.latency_ms.is_some(), "{o:?}");
@@ -130,7 +137,7 @@ fn refused_or_windows_timeout(o: &Outcome) -> bool {
 
 #[tokio::test]
 async fn connection_problems_are_in_plain_words() {
-    let c = Clients::new().unwrap();
+    let c = clients();
     // A port nothing listens on.
     let port = { tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port() };
     let o = run(&http(format!("http://127.0.0.1:{port}/")), &c).await;
@@ -144,7 +151,7 @@ async fn connection_problems_are_in_plain_words() {
 
 #[tokio::test]
 async fn tcp_probes() {
-    let c = Clients::new().unwrap();
+    let c = clients();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let spec = |port| CheckSpec {
@@ -166,7 +173,8 @@ async fn engine_with(yaml: &str) -> (Arc<Engine>, tempfile::TempDir) {
     std::fs::write(dir.path().join("config.yml"), yaml).unwrap();
     let lab = Arc::new(crate::lab::store::LabStore::open(dir.path().to_path_buf()));
     let db = crate::db::open_memory().await;
-    let e = Engine::new(db, lab).unwrap();
+    let docker = crate::docker::Discovery::new(None, lab.clone());
+    let e = Engine::new(db, lab, docker).unwrap();
     e.sync().await;
     (e, dir)
 }
@@ -273,7 +281,7 @@ async fn a_restart_does_not_repeat_a_down_event() {
     e.record(id, &bad()).await.unwrap();
     assert_eq!(e.events(10).await.unwrap().len(), 1);
     // A new engine on the same database: the service is still down.
-    let e2 = Engine::new(e.db.clone(), e.lab.clone()).unwrap();
+    let e2 = Engine::new(e.db.clone(), e.lab.clone(), crate::docker::Discovery::new(None, e.lab.clone())).unwrap();
     e2.seed_settled().await;
     e2.sync().await;
     e2.record(id, &bad()).await.unwrap();

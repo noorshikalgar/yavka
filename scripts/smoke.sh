@@ -29,7 +29,19 @@ req() {
 }
 fetch() { req GET "$1"; }
 has_header() { printf '%s\n' "$HEAD" | grep -qi "^$1: ${2:-}"; }
-jq_py() { python -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+# jq_py <python expression>: evaluates it with the JSON answer as `d`. In a
+# dashboard, `d` leaves out tiles from Docker labels (a sandbox may have
+# Docker discovery on); `raw` has everything.
+jq_py() {
+  python -c "
+import sys, json
+raw = json.load(sys.stdin)
+d = raw
+if isinstance(raw, dict) and isinstance(raw.get('groups'), list):
+    d = dict(raw)
+    d['groups'] = [g for g in ({**g, 'services': [s for s in g['services'] if not s.get('container')]} for g in raw['groups']) if g['services']]
+print(eval(sys.argv[1]))" "$1"
+}
 wait_for() { # wait_for <python expression on the dashboard> <label>
   for _ in $(seq 1 20); do
     fetch /api/dashboard
@@ -239,6 +251,28 @@ if [ "${EXPECT_HOST:-}" = 1 ]; then
 else
   [ "$(echo "$BODY" | jq_py "d['available'] or bool(d['reason'])")" = True ] || fail "host stats or a reason: $BODY"
   ok "host stats answer, or say why there are none"
+fi
+
+curl -s -o /dev/null -w '%{http_code}' "$BASE/api/docker" | grep -q 401 || fail "Docker discovery needs a session"
+fetch /api/docker
+expect 200 "Docker discovery"
+if [ "${EXPECT_DOCKER:-}" = 1 ]; then
+  for _ in $(seq 1 15); do
+    fetch /api/docker
+    [ "$(echo "$BODY" | jq_py "d['connected']")" = True ] && break
+    sleep 1
+  done
+  [ "$(echo "$BODY" | jq_py "d['enabled'] and d['connected'] and d['containers'] > 0 and d['error'] is None")" = True ] \
+    || fail "Docker discovery reads the containers: $BODY"
+  if [ -n "${EXPECT_LABELLED:-}" ]; then
+    fetch /api/dashboard
+    [ "$(echo "$BODY" | jq_py "any(s.get('container') == '$EXPECT_LABELLED' for g in raw['groups'] for s in g['services'])")" = True ] \
+      || fail "the container $EXPECT_LABELLED has a tile from its labels: $BODY"
+  fi
+  ok "Docker discovery reads containers and makes tiles from labels"
+else
+  [ "$(echo "$BODY" | jq_py "'enabled' in d and 'suggestions' in d")" = True ] || fail "Docker discovery says whether it is on: $BODY"
+  ok "Docker discovery says whether it is on"
 fi
 
 # --- brute force (last: it locks this IP out for a while) --------------------

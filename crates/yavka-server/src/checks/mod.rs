@@ -20,7 +20,7 @@ use tokio::sync::{Semaphore, broadcast};
 
 use crate::db::now;
 use crate::lab::check::CheckSpec;
-use crate::lab::store::LabStore;
+use crate::lab::store::{Cause, LabStore};
 use probe::{Clients, Outcome};
 
 pub const FAILS_FOR_DOWN: u32 = 2;
@@ -120,12 +120,12 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(db: SqlitePool, lab: Arc<LabStore>) -> anyhow::Result<Arc<Self>> {
+    pub fn new(db: SqlitePool, lab: Arc<LabStore>, docker: Arc<crate::docker::Discovery>) -> anyhow::Result<Arc<Self>> {
         let (tx, _) = broadcast::channel(512);
         Ok(Arc::new(Self {
             db,
             lab,
-            clients: Clients::new()?,
+            clients: Clients::new(docker)?,
             statuses: RwLock::default(),
             entries: RwLock::default(),
             settled: RwLock::default(),
@@ -207,7 +207,12 @@ impl Engine {
             *rev = snap.revision;
             first
         };
-        if !first {
+        if !first && snap.cause == Cause::Docker {
+            self.send(Live::Dashboard(snap.revision));
+            if let Some((title, detail)) = &snap.news {
+                self.add_event(None, "docker", title, detail.as_deref()).await;
+            }
+        } else if !first {
             self.send(Live::Dashboard(snap.revision));
             let (title, detail) = match snap.errors.first() {
                 Some(e) => (

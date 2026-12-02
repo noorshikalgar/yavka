@@ -52,6 +52,65 @@ pub struct FileDef {
     /// The host panel: this machine's name, disks and network.
     #[serde(default)]
     pub host: Option<HostDef>,
+    /// Tiles from Docker labels (needs YAVKA_DOCKER): where they go and how
+    /// their links are made.
+    #[serde(default)]
+    pub docker: Option<DockerDef>,
+}
+
+/// Settings for services found through Docker labels.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DockerDef {
+    /// The group for containers whose labels name none. Default: "Containers".
+    #[serde(default)]
+    pub group: Option<String>,
+    /// The host name for links to published ports, e.g. nas.lan. Default: the
+    /// name you opened Yavka with.
+    #[serde(default)]
+    pub host: Option<String>,
+    /// `false` stops Yavka from suggesting containers that have no tile yet.
+    #[serde(default)]
+    pub suggest: Option<bool>,
+}
+
+/// The validated Docker settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DockerSpec {
+    pub group: String,
+    pub host: Option<String>,
+    pub suggest: bool,
+}
+
+impl Default for DockerSpec {
+    fn default() -> Self {
+        Self { group: "Containers".into(), host: None, suggest: true }
+    }
+}
+
+fn docker_spec(def: Option<&DockerDef>, errors: &mut Vec<Problem>) -> DockerSpec {
+    let Some(d) = def else { return DockerSpec::default() };
+    let mut spec = DockerSpec { suggest: d.suggest.unwrap_or(true), ..DockerSpec::default() };
+    if let Some(g) = d.group.as_deref().map(str::trim).filter(|g| !g.is_empty()) {
+        match name_problem(g, "group") {
+            Some(p) => errors.push(Problem::error(format!("`docker.group`: {p}"), None)),
+            None => spec.group = g.to_string(),
+        }
+    }
+    if let Some(h) = d.host.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+        let ok = h.len() <= 253
+            && h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '[' | ']' | ':'))
+            && url::Url::parse(&format!("http://{h}/")).is_ok_and(|u| u.port().is_none());
+        if ok {
+            spec.host = Some(h.to_ascii_lowercase());
+        } else {
+            errors.push(Problem::error(
+                format!("`docker.host: {h}` must be a bare host name like nas.lan, without http:// or a port."),
+                None,
+            ));
+        }
+    }
+    spec
 }
 
 /// The machine Yavka runs on, for the host panel.
@@ -214,6 +273,9 @@ pub struct Dashboard {
     /// Host panel settings; read by the host sampler, not sent as is.
     #[serde(skip)]
     pub host: HostSpec,
+    /// Docker settings; read when merging services from labels.
+    #[serde(skip)]
+    pub docker: DockerSpec,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -228,6 +290,7 @@ pub struct Group {
 pub struct Service {
     pub id: String,
     pub name: String,
+    /// Empty for a container whose link the browser makes from `port`.
     pub url: String,
     pub host: String,
     pub icon: Option<String>,
@@ -237,6 +300,10 @@ pub struct Service {
     pub checked: bool,
     #[serde(skip)]
     pub check: Option<check::CheckSpec>,
+    /// The container whose labels made this tile.
+    pub container: Option<String>,
+    /// The published port, when the browser makes the link.
+    pub port: Option<u16>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -273,7 +340,7 @@ pub enum Severity {
 }
 
 impl Problem {
-    fn error(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
+    pub(crate) fn error(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
         Self {
             severity: Severity::Error,
             message: message.into(),
@@ -282,7 +349,7 @@ impl Problem {
             column: at.map(|a| a.1),
         }
     }
-    fn warning(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
+    pub(crate) fn warning(message: impl Into<String>, at: Option<(u64, u64)>) -> Self {
         Self {
             severity: Severity::Warning,
             message: message.into(),
@@ -292,7 +359,7 @@ impl Problem {
         }
     }
     /// Says which file the problem is in, unless it already says.
-    fn in_file(mut self, label: &str) -> Self {
+    pub(crate) fn in_file(mut self, label: &str) -> Self {
         if self.file.is_none() {
             self.file = Some(label.to_string());
         }
@@ -374,8 +441,8 @@ fn yaml_problem(e: &serde_saphyr::Error) -> Problem {
     let mut message = UserMessageFormatter.format_message(e).into_owned();
     message = message.trim_end().to_string();
     if message.contains("did not match any variant of untagged enum CheckDef") {
-        message = "`check` must be false, an address, or a block with type, url, expect, keyword, interval, timeout \
-                   or verify_tls."
+        message = "`check` must be false, an address, or a block with type, url, container, expect, keyword, \
+                   interval, timeout or verify_tls."
             .to_string();
     }
     if !message.ends_with(['.', '?', '!']) {
@@ -431,21 +498,39 @@ pub fn slug(s: &str) -> String {
     if out.is_empty() { "item".into() } else { out }
 }
 
+/// What is wrong with a name, if anything.
+pub(crate) fn name_problem(name: &str, what: &str) -> Option<String> {
+    if name.is_empty() {
+        Some(format!("The {what} needs a name."))
+    } else if name.chars().count() > 60 {
+        Some(format!("The {what} name \"{name}\" is over 60 characters."))
+    } else if name.chars().any(char::is_control) {
+        Some(format!("The {what} name has a control character in it."))
+    } else {
+        None
+    }
+}
+
 fn clean_name(s: &Spanned<String>, what: &str, errors: &mut Vec<Problem>) -> String {
     let name = s.value.trim().to_string();
-    if name.is_empty() {
-        errors.push(Problem::error(format!("The {what} needs a name."), at(s)));
-    } else if name.chars().count() > 60 {
-        errors.push(Problem::error(format!("The {what} name \"{name}\" is over 60 characters."), at(s)));
-    } else if name.chars().any(char::is_control) {
-        errors.push(Problem::error(format!("The {what} name has a control character in it."), at(s)));
+    if let Some(p) = name_problem(&name, what) {
+        errors.push(Problem::error(p, at(s)));
     }
     name
 }
 
-/// Checks a URL and returns it with its host, or records why it is not usable.
 fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Option<(String, String)> {
-    let raw = s.value.trim();
+    clean_url_at(&s.value, at(s), owner, errors)
+}
+
+/// Checks a URL and returns it with its host, or records why it is not usable.
+pub(crate) fn clean_url_at(
+    raw: &str,
+    loc: Option<(u64, u64)>,
+    owner: &str,
+    errors: &mut Vec<Problem>,
+) -> Option<(String, String)> {
+    let raw = raw.trim();
     // "nas.lan", "nas.lan:8080", "10.0.0.5:80/x": a host without http:// in front.
     // (A real scheme such as javascript: has no dot in it and no port after it.)
     let looks_like_host = !raw.contains("://")
@@ -455,7 +540,7 @@ fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Opt
         Ok(_) | Err(_) if looks_like_host && !raw.contains("://") => {
             errors.push(Problem::error(
                 format!("The address of \"{owner}\" needs http:// or https:// in front, e.g. http://{raw}"),
-                at(s),
+                loc,
             ));
             return None;
         }
@@ -463,24 +548,24 @@ fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Opt
         Err(_) if !raw.contains("://") => {
             errors.push(Problem::error(
                 format!("The address of \"{owner}\" needs http:// or https:// in front, e.g. http://{raw}"),
-                at(s),
+                loc,
             ));
             return None;
         }
         Err(e) => {
-            errors.push(Problem::error(format!("The address of \"{owner}\" is not a valid URL ({e})."), at(s)));
+            errors.push(Problem::error(format!("The address of \"{owner}\" is not a valid URL ({e})."), loc));
             return None;
         }
     };
     if !matches!(parsed.scheme(), "http" | "https") {
         errors.push(Problem::error(
             format!("The address of \"{owner}\" must start with http:// or https://, not {}:", parsed.scheme()),
-            at(s),
+            loc,
         ));
         return None;
     }
     let Some(host) = parsed.host_str().filter(|h| !h.is_empty()) else {
-        errors.push(Problem::error(format!("The address of \"{owner}\" has no host name."), at(s)));
+        errors.push(Problem::error(format!("The address of \"{owner}\" has no host name."), loc));
         return None;
     };
     if !parsed.username().is_empty() || parsed.password().is_some() {
@@ -489,7 +574,7 @@ fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Opt
                 "The address of \"{owner}\" has a user name or password in it. Remove it: the browser would see it. \
                  Keys and passwords for integrations will go in their own settings."
             ),
-            at(s),
+            loc,
         ));
         return None;
     }
@@ -502,14 +587,23 @@ fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Opt
 
 fn clean_icon(icon: Option<&Spanned<String>>, owner: &str, warnings: &mut Vec<Problem>) -> Option<String> {
     let s = icon?;
-    let name = s.value.trim().to_lowercase();
+    clean_icon_at(&s.value, at(s), owner, warnings)
+}
+
+pub(crate) fn clean_icon_at(
+    raw: &str,
+    loc: Option<(u64, u64)>,
+    owner: &str,
+    warnings: &mut Vec<Problem>,
+) -> Option<String> {
+    let name = raw.trim().to_lowercase();
     if icons::known(&name) {
         return Some(name);
     }
     let hint = icons::closest(&name).map(|c| format!(" Did you mean `{c}`?")).unwrap_or_default();
     warnings.push(Problem::warning(
         format!("\"{owner}\" asks for the icon `{name}`, which Yavka does not have.{hint} The list is in icons.txt."),
-        at(s),
+        loc,
     ));
     None
 }
@@ -548,6 +642,19 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
     for p in parts.iter().skip(1).filter(|p| p.def.host.is_some()) {
         warnings.push(
             Problem::warning("Only the main config file sets `host`; this one is ignored.", None).in_file(&p.label),
+        );
+    }
+    let docker = {
+        let before = errors.len();
+        let spec = docker_spec(parts.first().and_then(|p| p.def.docker.as_ref()), &mut errors);
+        for e in &mut errors[before..] {
+            e.file = Some(FILE_NAME.into());
+        }
+        spec
+    };
+    for p in parts.iter().skip(1).filter(|p| p.def.docker.is_some()) {
+        warnings.push(
+            Problem::warning("Only the main config file sets `docker`; this one is ignored.", None).in_file(&p.label),
         );
     }
 
@@ -639,6 +746,8 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
                     tags,
                     checked: check.is_some(),
                     check,
+                    container: None,
+                    port: None,
                 });
             }
         }
@@ -677,7 +786,7 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
         ));
     }
 
-    if errors.is_empty() { Ok((Dashboard { title, groups, bookmarks, host }, warnings)) } else { Err(errors) }
+    if errors.is_empty() { Ok((Dashboard { title, groups, bookmarks, host, docker }, warnings)) } else { Err(errors) }
 }
 
 /// The JSON Schema for editors (VS Code's YAML extension reads it).
