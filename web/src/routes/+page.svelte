@@ -31,6 +31,7 @@
 	import ConfigProblems from '#lib/components/ConfigProblems.svelte';
 	import Alert from '#lib/components/Alert.svelte';
 	import ActivityList from '#lib/components/ActivityList.svelte';
+	import HostPanel from '#lib/components/HostPanel.svelte';
 	import Scope from '#lib/components/Scope.svelte';
 	import { Live } from '#lib/live.svelte.ts';
 	import { ago, chips, duration, headline, issues, pct, summarize } from '#lib/health.ts';
@@ -347,6 +348,7 @@ bookmarks:
 							{/if}
 						</div>
 						<aside>
+							<HostPanel stats={live.host} />
 							<ActivityList events={live.events} now={live.now} />
 							{#if dash.bookmarks.length}<Bookmarks links={dash.bookmarks} />{/if}
 						</aside>

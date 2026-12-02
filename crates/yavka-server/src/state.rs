@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use sqlx::SqlitePool;
 
 use crate::checks::Engine;
+use crate::host::Host;
 use crate::lab::store::LabStore;
 use crate::limiter::{Limiter, Policy};
 use crate::settings::Settings;
@@ -21,6 +22,8 @@ pub struct Inner {
     pub lab: Arc<LabStore>,
     /// Health checks, their history and the live stream.
     pub checks: Arc<Engine>,
+    /// The machine's CPU, memory, disks and network.
+    pub host: Arc<Host>,
     /// The first-run setup code (normalised), while no admin exists.
     setup_code: Mutex<Option<String>>,
 }
@@ -31,6 +34,7 @@ impl AppState {
         cfg: Settings,
         lab: Arc<LabStore>,
         checks: Arc<Engine>,
+        host: Arc<Host>,
         setup_code: Option<String>,
     ) -> Self {
         Self(Arc::new(Inner {
@@ -39,6 +43,7 @@ impl AppState {
             limiter: Limiter::new(Policy::default()),
             lab,
             checks,
+            host,
             setup_code: Mutex::new(setup_code.map(|c| crate::settings::normalize_code(&c))),
         }))
     }

@@ -49,6 +49,94 @@ pub struct FileDef {
     #[serde(default, deserialize_with = "or_empty")]
     #[schemars(with = "Option<Vec<String>>")]
     pub include: Vec<Spanned<String>>,
+    /// The host panel: this machine's name, disks and network.
+    #[serde(default)]
+    pub host: Option<HostDef>,
+}
+
+/// The machine Yavka runs on, for the host panel.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HostDef {
+    /// The name on the panel, e.g. pve-alpha. Default: "This server".
+    #[serde(default)]
+    pub name: Option<String>,
+    /// Disks to show, as folders Yavka can see (in Docker, mount them
+    /// read-only first). Default: the disk of Yavka's data folder.
+    #[serde(default, deserialize_with = "or_empty")]
+    #[schemars(with = "Option<Vec<DiskDef>>")]
+    pub disks: Vec<DiskDef>,
+    /// The network interface to show, e.g. eno1. Default: the busiest real one.
+    #[serde(default)]
+    pub network: Option<String>,
+    /// `false` hides the host panel.
+    #[serde(default)]
+    pub show: Option<bool>,
+}
+
+/// A disk: a folder on it, or a name and a folder.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum DiskDef {
+    Path(String),
+    Named { name: String, path: String },
+}
+
+/// The validated host settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HostSpec {
+    pub name: String,
+    pub disks: Vec<(String, PathBuf)>,
+    pub network: Option<String>,
+    pub show: bool,
+}
+
+impl Default for HostSpec {
+    fn default() -> Self {
+        Self { name: "This server".into(), disks: vec![], network: None, show: true }
+    }
+}
+
+fn host_spec(def: Option<&HostDef>, errors: &mut Vec<Problem>) -> HostSpec {
+    let Some(d) = def else { return HostSpec::default() };
+    let mut spec = HostSpec::default();
+    if let Some(n) = d.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        if n.chars().count() > 40 {
+            errors.push(Problem::error("`host.name` is over 40 characters.", None));
+        }
+        spec.name = n.to_string();
+    }
+    if d.disks.len() > 8 {
+        errors.push(Problem::error("`host.disks` lists more than 8 disks.", None));
+    }
+    for disk in &d.disks {
+        let (name, path) = match disk {
+            DiskDef::Path(p) => {
+                let p = p.trim();
+                let base = Path::new(p).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                (if base.is_empty() { "Root".to_string() } else { base }, p.to_string())
+            }
+            DiskDef::Named { name, path } => (name.trim().to_string(), path.trim().to_string()),
+        };
+        if !(path.starts_with('/') || Path::new(&path).is_absolute()) {
+            errors.push(Problem::error(format!("The disk `{path}` must be a full path, like /mnt/tank."), None));
+            continue;
+        }
+        if name.is_empty() || name.chars().count() > 24 {
+            errors.push(Problem::error(format!("The disk name for `{path}` must be 1 to 24 characters."), None));
+            continue;
+        }
+        spec.disks.push((name, PathBuf::from(path)));
+    }
+    if let Some(n) = d.network.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        if n.len() > 32 || !n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | ':')) {
+            errors.push(Problem::error(format!("`host.network: {n}` is not an interface name like eno1."), None));
+        } else {
+            spec.network = Some(n.to_string());
+        }
+    }
+    spec.show = d.show.unwrap_or(true);
+    spec
 }
 
 /// A group of services, such as "Media" or "Infrastructure".
@@ -123,6 +211,9 @@ pub struct Dashboard {
     pub title: String,
     pub groups: Vec<Group>,
     pub bookmarks: Vec<Link>,
+    /// Host panel settings; read by the host sampler, not sent as is.
+    #[serde(skip)]
+    pub host: HostSpec,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -445,6 +536,21 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
         errors.push(Problem::error("The title is over 60 characters.", None).in_file(FILE_NAME));
     }
 
+    // The host panel is set in the main file only.
+    let host = {
+        let before = errors.len();
+        let spec = host_spec(parts.first().and_then(|p| p.def.host.as_ref()), &mut errors);
+        for e in &mut errors[before..] {
+            e.file = Some(FILE_NAME.into());
+        }
+        spec
+    };
+    for p in parts.iter().skip(1).filter(|p| p.def.host.is_some()) {
+        warnings.push(
+            Problem::warning("Only the main config file sets `host`; this one is ignored.", None).in_file(&p.label),
+        );
+    }
+
     let mut ids = HashSet::new();
     let mut groups: Vec<GroupAcc> = vec![];
     let mut by_name: HashMap<String, usize> = HashMap::new();
@@ -571,7 +677,7 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
         ));
     }
 
-    if errors.is_empty() { Ok((Dashboard { title, groups, bookmarks }, warnings)) } else { Err(errors) }
+    if errors.is_empty() { Ok((Dashboard { title, groups, bookmarks, host }, warnings)) } else { Err(errors) }
 }
 
 /// The JSON Schema for editors (VS Code's YAML extension reads it).

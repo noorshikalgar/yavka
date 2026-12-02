@@ -114,6 +114,36 @@ services:
 
 By default HTTP codes 200-399, 401 and 403 count as up, since an answer at all means the service is running. TLS certificates are not verified unless you ask, because homelabs often use self-signed ones and a check sends no secrets.
 
+### The host panel
+
+The panel shows the machine Yavka runs on: CPU, memory, disks, temperature and network, updated every 5 s, with 15 minutes of network history.
+
+In Docker it needs nothing for CPU, memory, load, uptime and temperature. Two optional extras:
+- **The host's network:** by default the container sees only its own traffic. Mount the host's `/proc` read-only and tell Yavka:
+  ```yaml
+  volumes:
+    - /proc:/host/proc:ro
+  environment:
+    YAVKA_HOST_PROC: /host/proc
+  ```
+- **More disks:** by default it shows the disk of Yavka's data folder. Mount others read-only and list them:
+  ```yaml
+  # docker-compose.yml
+  volumes:
+    - /mnt/tank:/host/disks/tank:ro
+  ```
+  ```yaml
+  # config.yml
+  host:
+    name: pve-alpha               # shown on the panel
+    disks:
+      - {name: Tank, path: /host/disks/tank}
+    network: eno1                 # default: the busiest real interface
+    # show: false                 # hide the panel
+  ```
+
+Bars turn amber at 80% CPU, 85% memory or disk, and 80 °C.
+
 ### Forgot the password?
 
 On the server, run:
@@ -171,6 +201,8 @@ Settings come from environment variables:
 | `YAVKA_ALLOWED_HOSTS` | unset | Extra host names, comma-separated; `*.example.com` allowed |
 | `YAVKA_SETUP_CODE` | made up and logged | First-run setup code, at least 8 letters or digits |
 | `YAVKA_COOKIE_SECURE` | `auto` | `auto` marks the session cookie Secure when a proxy says HTTPS; `true` or `false` to force |
+| `YAVKA_HOST_PROC` | `/proc` | Where to read the host's /proc (e.g. `/host/proc` when mounted) |
+| `YAVKA_HOST_SYS` | `/sys` | Where to read the host's /sys (temperatures) |
 | `RUST_LOG` | `yavka=info,tower_http=warn` | Log detail |
 
 Tests against the sandbox (`scripts/smoke.sh` needs a fresh server started with `YAVKA_SETUP_CODE=SMOKE-TEST-CODE`; `scripts/reset-test.sh` wipes it).

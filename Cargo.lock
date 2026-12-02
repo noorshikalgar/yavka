@@ -2872,6 +2872,7 @@ dependencies = [
  "http-body-util",
  "rand_core",
  "reqwest",
+ "rustix",
  "rustls",
  "schemars",
  "serde",

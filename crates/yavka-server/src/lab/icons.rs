@@ -58,7 +58,13 @@ pub fn guess(name: &str, url: &str) -> Option<&'static str> {
         (&["mqtt", "zigbee", "z-wave", "zwave", "esphome"], "radio"),
     ];
     let hay = format!("{} {}", name.to_lowercase(), url.to_lowercase());
-    HINTS.iter().find(|(words, _)| words.iter().any(|w| hay.contains(w))).map(|(_, icon)| *icon)
+    // Short hints ("ai", "git", "nas") must be whole words: "plain" is not AI,
+    // "digital" is not git. Longer ones may sit inside a word ("pihole.lan").
+    let words: Vec<&str> = hay.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let hit = |hint: &str| {
+        if hint.len() <= 3 { words.contains(&hint) } else { hay.contains(hint) }
+    };
+    HINTS.iter().find(|(hints, _)| hints.iter().any(|h| hit(h))).map(|(_, icon)| *icon)
 }
 
 #[cfg(test)]
@@ -83,6 +89,17 @@ mod tests {
             assert!(known(g), "{g}");
         }
         assert_eq!(guess("Something Odd", "http://10.0.0.9"), None);
+    }
+
+    #[test]
+    fn short_hints_are_whole_words() {
+        assert_eq!(guess("Plain", "http://plain.lan"), None, "'ai' inside 'plain'");
+        assert_eq!(guess("Digital frame", "http://frame.lan"), None, "'git' inside 'digital'");
+        assert_eq!(guess("User guide", "http://guide.lan"), None, "'ide' inside 'guide'");
+        assert_eq!(guess("Mail", "http://mail.lan"), Some("mail"));
+        assert_eq!(guess("Local AI", "http://llm.lan"), Some("bot"));
+        assert_eq!(guess("NAS", "http://nas.lan"), Some("hard-drive"));
+        assert_eq!(guess("Ads", "http://pihole.lan/admin"), Some("shield"), "long hints still match inside words");
     }
 
     #[test]

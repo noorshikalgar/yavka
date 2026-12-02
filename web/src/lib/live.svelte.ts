@@ -2,6 +2,7 @@
 // over one Server-Sent Events stream. Reconnects on its own.
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchEvents, fetchStatus, type HealthEvent, type Status } from './health.ts';
+import { fetchHost, type HostStats } from './host.ts';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
 
@@ -9,6 +10,8 @@ export class Live {
 	statuses = new SvelteMap<string, Status>();
 	events = $state<HealthEvent[]>([]);
 	connection = $state<Connection>('connecting');
+	/** The machine's CPU, memory, disks and network; null until the first sample. */
+	host = $state<HostStats | null>(null);
 	/** Seconds since 1970, ticking, for "4 min ago". */
 	now = $state(Date.now() / 1000);
 	/** Called when the config changed or the session ended. */
@@ -33,7 +36,8 @@ export class Live {
 	/** Everything again, e.g. after a reconnect. */
 	async refresh() {
 		try {
-			const [s, e] = await Promise.all([fetchStatus(), fetchEvents(100)]);
+			const [s, e, h] = await Promise.all([fetchStatus(), fetchEvents(100), fetchHost().catch(() => null)]);
+			if (h) this.host = h;
 			// Use the server's clock for "ago", in case this device's clock is off.
 			this.skew = s.now - Date.now() / 1000;
 			this.now = s.now;
@@ -68,6 +72,7 @@ export class Live {
 			this.hooks.dashboard?.();
 			void this.refresh();
 		});
+		es.addEventListener('host', (m) => (this.host = JSON.parse((m as MessageEvent).data)));
 		es.addEventListener('resync', () => void this.refresh());
 		es.addEventListener('signout', () => {
 			this.stop();

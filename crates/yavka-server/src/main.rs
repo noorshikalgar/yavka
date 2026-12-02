@@ -6,6 +6,7 @@ mod checks;
 mod db;
 mod error;
 mod guard;
+mod host;
 mod lab;
 mod limiter;
 mod settings;
@@ -110,7 +111,10 @@ async fn serve() -> anyhow::Result<()> {
     lab.clone().watch(std::time::Duration::from_secs(2));
     let checks = checks::Engine::new(db.clone(), lab.clone())?;
     checks.start();
-    let state = AppState::new(db, cfg.clone(), lab, checks, setup_code);
+    let roots = host::read::Roots { proc: cfg.host_proc.clone(), sys: cfg.host_sys.clone() };
+    let host = host::Host::new(roots, cfg.data_dir.clone(), lab.clone());
+    host.start(checks.clone());
+    let state = AppState::new(db, cfg.clone(), lab, checks, host, setup_code);
 
     match &cfg.web_dir {
         Some(dir) if !dir.join("index.html").is_file() => {

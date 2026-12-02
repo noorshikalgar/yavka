@@ -40,6 +40,10 @@ pub struct Settings {
     pub setup_code: Option<String>,
     /// `YAVKA_COOKIE_SECURE`: `auto` (default), `true` or `false`.
     pub cookie_secure: CookieSecure,
+    /// Where to read the host's /proc and /sys. `YAVKA_HOST_PROC` (e.g.
+    /// `/host/proc` with the host's /proc mounted there) and `YAVKA_HOST_SYS`.
+    pub host_proc: PathBuf,
+    pub host_sys: PathBuf,
 }
 
 impl Settings {
@@ -76,7 +80,9 @@ impl Settings {
             Some("false" | "0" | "no") => CookieSecure::Never,
             Some(v) => anyhow::bail!("YAVKA_COOKIE_SECURE must be auto, true or false, got {v:?}"),
         };
-        Ok(Self { bind, data_dir, web_dir, config_dir, allowed_hosts, setup_code, cookie_secure })
+        let host_proc = dir("YAVKA_HOST_PROC").unwrap_or_else(|| PathBuf::from("/proc"));
+        let host_sys = dir("YAVKA_HOST_SYS").unwrap_or_else(|| PathBuf::from("/sys"));
+        Ok(Self { bind, data_dir, web_dir, config_dir, allowed_hosts, setup_code, cookie_secure, host_proc, host_sys })
     }
 }
 

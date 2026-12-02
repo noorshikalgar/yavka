@@ -80,6 +80,7 @@ async fn stream(
                     let ev = match msg {
                         Ok(Live::Status(s)) => SseEvent::default().event("status").data(json!(*s).to_string()),
                         Ok(Live::Event(e)) => SseEvent::default().event("event").data(json!(e).to_string()),
+                        Ok(Live::Host(h)) => SseEvent::default().event("host").data(json!(*h).to_string()),
                         Ok(Live::Dashboard(rev)) => SseEvent::default().event("dashboard").data(json!({ "revision": rev }).to_string()),
                         // Too slow to keep up: the page fetches everything again.
                         Err(RecvError::Lagged(_)) => SseEvent::default().event("resync").data("{}"),
