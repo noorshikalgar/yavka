@@ -4,6 +4,9 @@
 //!
 //! Files are polled (every 2 s) rather than watched with inotify: polling
 //! also works for bind mounts, network shares and editors that replace files.
+//!
+//! Services from Docker labels are merged in here too, so the rest of Yavka
+//! sees one dashboard.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -12,6 +15,15 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::{ALT_FILE_NAME, Dashboard, FILE_NAME, Problem, SCHEMA_NAME, STARTER, include, load, schema_json};
+use crate::docker::labels::{self, DockerPart};
+
+/// What made the last change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Cause {
+    #[default]
+    Files,
+    Docker,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
@@ -26,6 +38,22 @@ pub struct Snapshot {
     pub warnings: Vec<Problem>,
     /// How many files the config is made of.
     pub files: usize,
+    #[serde(skip)]
+    pub cause: Cause,
+    /// For the activity list, when Docker changed something worth telling.
+    #[serde(skip)]
+    pub news: Option<(String, Option<String>)>,
+}
+
+/// The config as last read from the files.
+#[derive(Debug, Clone, Default)]
+struct FromFiles {
+    /// The last version that worked.
+    dashboard: Arc<Dashboard>,
+    loaded_at: Option<i64>,
+    errors: Vec<Problem>,
+    warnings: Vec<Problem>,
+    files: usize,
 }
 
 /// What the last load read, so the next poll knows what to look at.
@@ -44,6 +72,8 @@ pub struct LabStore {
     starter_failed: Option<String>,
     snap: RwLock<Arc<Snapshot>>,
     watched: RwLock<Watched>,
+    from_files: RwLock<FromFiles>,
+    docker: RwLock<DockerPart>,
 }
 
 /// `config.yml`, else `config.yaml`, else `config.yml` (to be created).
@@ -70,7 +100,11 @@ impl LabStore {
                 errors: vec![],
                 warnings: vec![],
                 files: 0,
+                cause: Cause::Files,
+                news: None,
             })),
+            from_files: RwLock::default(),
+            docker: RwLock::default(),
         };
         store.reload();
         store
@@ -135,19 +169,54 @@ impl LabStore {
             }
             _ => {}
         }
-        let cur = self.snapshot();
-        let next = match l.outcome {
-            Ok((dashboard, warnings)) => Snapshot {
-                revision: cur.revision,
-                dashboard: Arc::new(dashboard),
-                loaded_at: Some(crate::db::now()),
-                errors: vec![],
-                warnings,
-                files: l.files.len(),
-            },
-            Err(errors) => Snapshot { errors, files: l.files.len(), ..(*cur).clone() },
+        {
+            let mut f = self.from_files.write().unwrap_or_else(|e| e.into_inner());
+            f.files = l.files.len();
+            match l.outcome {
+                Ok((dashboard, warnings)) => {
+                    f.dashboard = Arc::new(dashboard);
+                    f.loaded_at = Some(crate::db::now());
+                    f.errors = vec![];
+                    f.warnings = warnings;
+                }
+                Err(errors) => f.errors = errors,
+            }
+        }
+        self.publish(Cause::Files, None)
+    }
+
+    /// Takes in what Docker discovery found. Returns true when the snapshot changed.
+    pub fn set_docker(&self, part: DockerPart) -> bool {
+        let old = {
+            let mut d = self.docker.write().unwrap_or_else(|e| e.into_inner());
+            if *d == part {
+                return false;
+            }
+            std::mem::replace(&mut *d, part.clone())
         };
-        if next.dashboard == cur.dashboard
+        self.publish(Cause::Docker, docker_news(&old, &part))
+    }
+
+    /// Merges the files' dashboard with Docker's services, and makes it the
+    /// current snapshot if anything changed.
+    fn publish(&self, cause: Cause, news: Option<(String, Option<String>)>) -> bool {
+        let f = self.from_files.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let part = self.docker.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let (dashboard, mut found) = labels::merge(&f.dashboard, &part);
+        let mut warnings = f.warnings;
+        warnings.append(&mut found);
+        let cur = self.snapshot();
+        let next = Snapshot {
+            revision: cur.revision,
+            dashboard: Arc::new(dashboard),
+            loaded_at: f.loaded_at,
+            errors: f.errors,
+            warnings,
+            files: f.files,
+            cause,
+            news,
+        };
+        if *next.dashboard == *cur.dashboard
             && next.errors == cur.errors
             && next.warnings == cur.warnings
             && next.files == cur.files
@@ -155,12 +224,17 @@ impl LabStore {
         {
             return false;
         }
-        match next.errors.first() {
-            Some(e) => tracing::warn!(
+        match (cause, next.errors.first()) {
+            (Cause::Docker, _) => {
+                if let Some((title, _)) = &next.news {
+                    tracing::info!("{title}");
+                }
+            }
+            (Cause::Files, Some(e)) => tracing::warn!(
                 "the config has {} problem(s); keeping the last good version. First: {e}",
                 next.errors.len()
             ),
-            None => tracing::info!(
+            (Cause::Files, None) => tracing::info!(
                 "config loaded from {} file(s): {} services in {} groups, {} bookmarks{}",
                 next.files,
                 next.dashboard.service_count(),
@@ -185,6 +259,35 @@ impl LabStore {
                 let _ = tokio::task::spawn_blocking(move || me.reload()).await;
             }
         });
+    }
+}
+
+/// The activity line for a change from Docker, if it is news.
+fn docker_news(old: &DockerPart, new: &DockerPart) -> Option<(String, Option<String>)> {
+    let (was, now) = (labels::names(old), labels::names(new));
+    let mut added: Vec<&String> = now.difference(&was).collect();
+    let mut removed: Vec<&String> = was.difference(&now).collect();
+    added.sort();
+    removed.sort();
+    let containers =
+        |n: usize| if n == 1 { "1 labelled container".to_string() } else { format!("{n} labelled containers") };
+    let mut bits = vec![];
+    let mut detail = vec![];
+    if !added.is_empty() {
+        bits.push(format!("found {}", containers(added.len())));
+        detail.push(format!("Found: {}.", added.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
+    }
+    if !removed.is_empty() {
+        bits.push(format!("{} gone", containers(removed.len())));
+        detail.push(format!("Gone: {}.", removed.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
+    }
+    let detail = (!detail.is_empty()).then(|| detail.join(" "));
+    match (&old.problem, &new.problem) {
+        (None, Some(p)) => Some(("Cannot reach Docker".into(), Some(p.clone()))),
+        (Some(_), None) if bits.is_empty() => Some(("Docker answers again".into(), None)),
+        (Some(_), None) => Some((format!("Docker answers again; {}", bits.join(", ")), detail)),
+        _ if bits.is_empty() => None,
+        _ => Some((format!("Docker: {}", bits.join(", ")), detail)),
     }
 }
 

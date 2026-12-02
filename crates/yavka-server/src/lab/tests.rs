@@ -480,3 +480,36 @@ fn check_mistakes_point_at_the_service() {
     );
     assert!(e[0].message.contains("`check` must be false, an address, or a block"), "{}", e[0].message);
 }
+
+#[test]
+fn docker_section() {
+    let (d, _) = ok("docker:\n  group: Apps\n  host: NAS.lan\n  suggest: false\n");
+    assert_eq!(d.docker, DockerSpec { group: "Apps".into(), host: Some("nas.lan".into()), suggest: false });
+    assert_eq!(ok("title: x\n").0.docker, DockerSpec::default());
+    let e = errs("docker:\n  host: http://nas.lan:8080\n");
+    assert!(e[0].message.contains("bare host name"), "{e:?}");
+    let e = errs(&format!("docker:\n  group: {}\n", "g".repeat(61)));
+    assert!(e[0].message.contains("docker.group"), "{e:?}");
+}
+
+#[test]
+fn container_checks() {
+    let svc = |check: &str| {
+        format!(
+            "groups:\n  - name: A\n    services:\n      - name: B\n        url: http://b.lan\n        check: {check}\n"
+        )
+    };
+    let (d, _) = ok(&svc("{ type: container, container: /b-1 }"));
+    let spec = d.groups[0].services[0].check.clone().unwrap();
+    assert_eq!(spec.probe, check::Probe::Container { name: "b-1".into() });
+    assert_eq!(spec.probe.target(), "container b-1");
+    for (bad, says) in [
+        ("{ type: container }", "needs `container"),
+        ("{ container: b }", "goes with `type: container`"),
+        ("{ type: container, container: b, url: http://x.lan }", "takes only"),
+        ("{ type: container, container: \"b c\" }", "not a container name"),
+    ] {
+        let e = errs(&svc(bad));
+        assert!(e[0].message.contains(says), "{bad}: {e:?}");
+    }
+}

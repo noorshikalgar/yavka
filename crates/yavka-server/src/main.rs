@@ -4,6 +4,7 @@ mod app;
 mod auth;
 mod checks;
 mod db;
+mod docker;
 mod error;
 mod guard;
 mod host;
@@ -109,12 +110,14 @@ async fn serve() -> anyhow::Result<()> {
     };
     let lab = std::sync::Arc::new(lab::store::LabStore::open(cfg.config_dir.clone()));
     lab.clone().watch(std::time::Duration::from_secs(2));
-    let checks = checks::Engine::new(db.clone(), lab.clone())?;
+    let docker = docker::Discovery::new(cfg.docker.clone(), lab.clone());
+    docker.start();
+    let checks = checks::Engine::new(db.clone(), lab.clone(), docker.clone())?;
     checks.start();
     let roots = host::read::Roots { proc: cfg.host_proc.clone(), sys: cfg.host_sys.clone() };
     let host = host::Host::new(roots, cfg.data_dir.clone(), lab.clone());
     host.start(checks.clone());
-    let state = AppState::new(db, cfg.clone(), lab, checks, host, setup_code);
+    let state = AppState::new(db, cfg.clone(), lab, checks, host, docker, setup_code);
 
     match &cfg.web_dir {
         Some(dir) if !dir.join("index.html").is_file() => {

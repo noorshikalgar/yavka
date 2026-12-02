@@ -1,11 +1,12 @@
 <script lang="ts">
 	// One service: what it is, whether it answers, and its last 24 hours.
 	// The whole tile opens the service in a new tab; Retry checks it now.
-	import { Activity, ArrowUpRight, CircleCheck, CircleDashed, CircleX, Clock, Link as LinkIcon, LoaderCircle, RotateCw, Timer, TriangleAlert } from '@lucide/svelte';
+	import { Activity, ArrowUpRight, CircleCheck, CircleDashed, CircleX, Clock, Container, Link as LinkIcon, LoaderCircle, RotateCw, Timer, TriangleAlert } from '@lucide/svelte';
 	import { iconFor } from '#lib/icons.ts';
 	import { initials, type Service } from '#lib/dashboard.ts';
 	import { checkNow, clock, duration, pct, sparkline, type Status } from '#lib/health.ts';
 	import { ApiError } from '#lib/api.ts';
+	import { hostFor, linkFor } from '#lib/docker.ts';
 
 	let {
 		service,
@@ -16,6 +17,12 @@
 	}: { service: Service; status?: Status; now: number; delay?: number; onstatus?: (s: Status) => void } = $props();
 
 	const Icon = $derived(iconFor(service.icon));
+	// A container tile without an address links to its port on this page's host.
+	const loc = typeof location === 'undefined' ? { hostname: 'localhost' } : location;
+	const href = $derived(linkFor(service, loc));
+	const hostText = $derived(hostFor(service, loc));
+	// A container check asks Docker; there is no answer time to show.
+	const byContainer = $derived(status?.target?.startsWith('container ') ?? false);
 	const health = $derived(service.checked ? (status?.state ?? 'pending') : 'off');
 	const spark = $derived(status?.history?.length ? sparkline(status.history) : null);
 	const label = $derived({ up: 'Online', slow: 'Slow', down: 'Down', pending: 'Checking', off: 'Not checked' }[health]);
@@ -43,12 +50,19 @@
 			{#if Icon}<Icon size={20} strokeWidth={1.75} />{:else}<span class="mono-letters">{initials(service.name)}</span>{/if}
 		</div>
 		<div class="name">
-			<a href={service.url} target="_blank" rel="noopener noreferrer" data-tile title="Open {service.name} in a new tab">
-				{service.name}
-			</a>
-			<div class="host" title={service.host}><LinkIcon size={13} strokeWidth={1.75} /><span>{service.host}</span></div>
+			{#if href}
+				<a {href} target="_blank" rel="noopener noreferrer" data-tile title="Open {service.name} in a new tab">
+					{service.name}
+				</a>
+			{:else}
+				<span class="plain">{service.name}</span>
+			{/if}
+			<div class="host" title={service.container ? `From the labels on the Docker container ${service.container}` : hostText}>
+				{#if service.container}<Container size={13} strokeWidth={1.75} />{:else}<LinkIcon size={13} strokeWidth={1.75} />{/if}
+				<span>{hostText || `container ${service.container}`}</span>
+			</div>
 		</div>
-		<span class="open" aria-hidden="true"><ArrowUpRight size={18} strokeWidth={1.75} /></span>
+		{#if href}<span class="open" aria-hidden="true"><ArrowUpRight size={18} strokeWidth={1.75} /></span>{/if}
 	</div>
 
 	<div class="row">
@@ -60,7 +74,7 @@
 			{:else}<CircleDashed size={15} strokeWidth={2} />{/if}
 			{label}
 		</span>
-		{#if status && health !== 'off'}
+		{#if status && health !== 'off' && !byContainer}
 			<span class="lat" title="Answer time of the last check, {status.checked_at ? clock(status.checked_at, now) : 'not yet'}">
 				<Timer size={15} strokeWidth={1.75} />
 				{#if health === 'down'}no answer{:else if status.latency_ms != null}{status.latency_ms}<small> ms</small>{:else}—{/if}
@@ -72,7 +86,7 @@
 		<div class="note down">
 			<Clock size={16} strokeWidth={1.75} />
 			<span>
-				No answer for <b>{duration(now - (status.since ?? now))}</b>.
+				{byContainer ? 'Not running for' : 'No answer for'} <b>{duration(now - (status.since ?? now))}</b>.
 				{#if status.last_ok_at}Last seen at {clock(status.last_ok_at, now)}.{/if}
 				{#if status.error}<span class="why">{status.error}</span>{/if}
 			</span>
@@ -106,7 +120,7 @@
 				{#each spark.fails as f, i (i)}<rect class="fl" x={f.x} y="27" width={f.w} height="3" />{/each}
 			</svg>
 			<div class="foot">
-				<span><Activity size={13} strokeWidth={1.75} />Response, 24 h</span>
+				<span><Activity size={13} strokeWidth={1.75} />{byContainer ? 'Running, 24 h' : 'Response, 24 h'}</span>
 				<span title="Up over the last 7 days: {pct(status?.uptime_7d)}"><CircleCheck size={13} strokeWidth={1.75} /><b>{pct(status?.uptime_24h)}</b> up</span>
 			</div>
 		</div>
@@ -234,7 +248,8 @@
 		flex: 1;
 		min-width: 0;
 	}
-	.name a {
+	.name a,
+	.plain {
 		display: block;
 		font-weight: 600;
 		font-size: var(--t-lg);

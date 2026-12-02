@@ -11,6 +11,10 @@ export type Service = {
 	tags: string[];
 	/** Whether the server checks this service. */
 	checked: boolean;
+	/** The container whose Docker labels made this tile. */
+	container?: string | null;
+	/** A published port; the browser makes the link when `url` is empty. */
+	port?: number | null;
 };
 export type Group = { id: string; name: string; icon: string | null; services: Service[] };
 export type Link = { id: string; name: string; url: string; host: string; icon: string | null };
@@ -47,7 +51,7 @@ export function filterGroups(groups: Group[], query: string): Group[] {
 		.map((g) => ({
 			...g,
 			services: g.services.filter((s) => {
-				const hay = [s.name, s.host, g.name, s.description ?? '', ...s.tags].join(' ').toLowerCase();
+				const hay = [s.name, s.host, g.name, s.description ?? '', s.container ?? '', ...s.tags].join(' ').toLowerCase();
 				return words.every((w) => hay.includes(w));
 			})
 		}))

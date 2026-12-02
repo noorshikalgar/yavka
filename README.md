@@ -102,6 +102,11 @@ services:
     check:
       type: tcp                        # just see if the port is open
       url: db.lan:5432
+  - name: Immich
+    url: https://photos.lan
+    check:
+      type: container                  # ask Docker: running and healthy? (needs YAVKA_DOCKER)
+      container: immich_server
   - name: Paperless
     url: http://docs.lan
     check:
@@ -143,6 +148,72 @@ In Docker it needs nothing for CPU, memory, load, uptime and temperature. Two op
   ```
 
 Bars turn amber at 80% CPU, 85% memory or disk, and 80 °C.
+
+### Tiles from Docker labels
+
+Yavka can read your Docker containers and make tiles from their labels, so a new service shows up when you start it. It is off until you set `YAVKA_DOCKER`.
+
+Yavka only ever reads the container list (`GET /containers/json`); it never starts, stops or changes anything. Give it access in one of two ways:
+
+- **A socket proxy (safer).** The proxy passes on the container list and refuses everything else:
+  ```yaml
+  services:
+    docker-proxy:
+      image: lscr.io/linuxserver/socket-proxy:latest
+      environment: {CONTAINERS: 1, POST: 0}
+      volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+      read_only: true
+      tmpfs: [/run]
+    yavka:
+      environment:
+        YAVKA_DOCKER: tcp://docker-proxy:2375
+  ```
+- **The socket itself.** Mount it read-only and give Yavka's user the socket's group (`stat -c %g /var/run/docker.sock` prints it):
+  ```yaml
+  services:
+    yavka:
+      volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+      group_add: ["988"]
+      environment:
+        YAVKA_DOCKER: unix:///var/run/docker.sock
+  ```
+  The `:ro` does not limit what the Docker API allows, so whoever controls a process with the socket controls Docker. Yavka sends only that one GET request, but the proxy is the safer choice.
+
+Then label the containers you want on the dashboard:
+
+```yaml
+services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    ports: ["8096:8096"]
+    labels:
+      yavka.enable: "true"            # make a tile ("false": never suggest it)
+      yavka.group: Media              # default: docker.group, or "Containers"
+      yavka.name: Jellyfin            # default: the container name
+      yavka.icon: film                # default: guessed from the name
+      yavka.description: Movies and shows
+      yavka.tags: media, video
+      # yavka.url: https://jellyfin.lan   # default: the published port (see below)
+      # yavka.port: "8096"            # which published port, when there are several
+      # yavka.check: false            # or true, container, an address, tcp://host:port
+```
+
+Without `yavka.url`, the tile links to the container's published port on the host name you opened Yavka with (`http://192.168.1.20:8096`), and its check asks Docker whether the container is running and healthy. With a `url`, it gets an HTTP check like any other service.
+
+A labelled container joins the group of that name from `config.yml`, or a new group after them. If `config.yml` already has a service with the same name in that group, the config wins and the dashboard says so.
+
+Containers without labels that publish a port are **suggested**: admins see a Docker panel with "N without a tile", and a list with the labels (or the `config.yml` block) to copy for each. Containers already in `config.yml` (by name or by published port) and Yavka itself are not suggested.
+
+Optional settings in `config.yml`:
+
+```yaml
+docker:
+  group: Apps          # the group for containers whose labels name none
+  host: nas.lan        # links use this host name instead of the browser's
+  suggest: false       # no suggestions
+```
+
+When Docker cannot be reached, the tiles stay and their checks say why; the config panel shows the reason too.
 
 ### Forgot the password?
 
@@ -203,7 +274,10 @@ Settings come from environment variables:
 | `YAVKA_COOKIE_SECURE` | `auto` | `auto` marks the session cookie Secure when a proxy says HTTPS; `true` or `false` to force |
 | `YAVKA_HOST_PROC` | `/proc` | Where to read the host's /proc (e.g. `/host/proc` when mounted) |
 | `YAVKA_HOST_SYS` | `/sys` | Where to read the host's /sys (temperatures) |
+| `YAVKA_DOCKER` | unset (off) | Docker API for tiles from labels: `unix:///var/run/docker.sock` or `tcp://docker-proxy:2375` |
 | `RUST_LOG` | `yavka=info,tower_http=warn` | Log detail |
+
+To try Docker discovery without Docker, `python scripts/fake-docker.py` answers like the Docker API on port 2399 (start Yavka with `YAVKA_DOCKER=tcp://127.0.0.1:2399`).
 
 Tests against the sandbox (`scripts/smoke.sh` needs a fresh server started with `YAVKA_SETUP_CODE=SMOKE-TEST-CODE`; `scripts/reset-test.sh` wipes it).
 

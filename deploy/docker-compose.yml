@@ -29,6 +29,12 @@ services:
       # More disks to show: mount each read-only, then list it under
       # host.disks in config.yml (e.g. /host/disks/tank):
       #   - /mnt/tank:/host/disks/tank:ro
+      # Tiles from Docker labels: mount the socket read-only, set
+      # YAVKA_DOCKER below, and add the socket's group (find it with
+      # `stat -c %g /var/run/docker.sock`) under group_add. Or, safer, use the
+      # socket proxy at the bottom of this file instead.
+      #   - /var/run/docker.sock:/var/run/docker.sock:ro
+    # group_add: ["988"]
     environment:
       TZ: Etc/UTC
       # Names besides IPs, localhost and .lan/.local/.home.arpa/.internal, e.g. behind a reverse proxy:
@@ -37,11 +43,35 @@ services:
       # YAVKA_SETUP_CODE: change-me-1234
       # With /proc:/host/proc:ro mounted above:
       # YAVKA_HOST_PROC: /host/proc
+      # Tiles from Docker labels (either the socket, or the proxy below):
+      # YAVKA_DOCKER: unix:///var/run/docker.sock
+      # YAVKA_DOCKER: tcp://docker-proxy:2375
     # Yavka needs no extra privileges.
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+
+  # A socket proxy lets Yavka list containers and nothing else. Uncomment it,
+  # and set YAVKA_DOCKER: tcp://docker-proxy:2375 above.
+  # docker-proxy:
+  #   image: lscr.io/linuxserver/socket-proxy:latest
+  #   container_name: docker-proxy
+  #   restart: unless-stopped
+  #   environment:
+  #     CONTAINERS: 1
+  #     POST: 0
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #   read_only: true
+  #   tmpfs: [/run]
+
+  # Labels on any container make a tile for it:
+  # jellyfin:
+  #   image: jellyfin/jellyfin
+  #   labels:
+  #     yavka.enable: "true"
+  #     yavka.group: Media
 
 volumes:
   yavka-config:

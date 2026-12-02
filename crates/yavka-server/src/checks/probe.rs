@@ -1,7 +1,10 @@
 //! Running one check: an HTTP request or a TCP connect, with the answer in
 //! words a person can act on.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use crate::docker::Discovery;
 
 use crate::lab::check::{CheckSpec, Probe};
 
@@ -16,14 +19,16 @@ pub struct Outcome {
     pub error: Option<String>,
 }
 
-/// Two clients: one that checks TLS certificates, one that does not.
+/// Two clients: one that checks TLS certificates, one that does not. And
+/// Docker discovery, which knows how containers are doing.
 pub struct Clients {
     verify: reqwest::Client,
     lenient: reqwest::Client,
+    docker: Arc<Discovery>,
 }
 
 impl Clients {
-    pub fn new() -> anyhow::Result<Self> {
+    pub fn new(docker: Arc<Discovery>) -> anyhow::Result<Self> {
         // reqwest is built without a default crypto provider; use ring.
         let _ = rustls::crypto::ring::default_provider().install_default();
         let build = |verify: bool| {
@@ -35,7 +40,7 @@ impl Clients {
                 .tls_danger_accept_invalid_certs(!verify)
                 .build()
         };
-        Ok(Self { verify: build(true)?, lenient: build(false)? })
+        Ok(Self { verify: build(true)?, lenient: build(false)?, docker })
     }
 }
 
@@ -58,6 +63,7 @@ fn fail(latency: Option<u32>, code: Option<u16>, error: String) -> Outcome {
 
 async fn run_inner(probe: &Probe, clients: &Clients, started: Instant) -> Outcome {
     match probe {
+        Probe::Container { name } => clients.docker.outcome(name),
         Probe::Tcp { host, port } => match tokio::net::TcpStream::connect((host.as_str(), *port)).await {
             Ok(_) => Outcome { ok: true, latency_ms: Some(ms(started.elapsed())), code: None, error: None },
             Err(e) => fail(None, None, io_words(&e, host)),

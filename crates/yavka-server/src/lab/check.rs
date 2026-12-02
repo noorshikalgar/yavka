@@ -4,8 +4,9 @@
 //! check: false                      # no checks
 //! check: http://nas.lan/api/health  # check this address instead of `url`
 //! check:                            # all the options
-//!   type: http                      # or tcp
+//!   type: http                      # or tcp, or container
 //!   url: http://nas.lan/health      # tcp: host:port
+//!   container: jellyfin             # type container: is it running? (needs YAVKA_DOCKER)
 //!   expect: [200-399, 401]          # status codes that mean "up"
 //!   keyword: "ok"                   # must appear in the answer
 //!   interval: 30s                   # 10s to 1h
@@ -36,9 +37,13 @@ pub enum CheckDef {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckFull {
-    /// `http` (default) or `tcp`.
+    /// `http` (default), `tcp`, or `container` (Docker says it is running
+    /// and healthy; needs YAVKA_DOCKER).
     #[serde(default, rename = "type")]
     pub kind: Option<CheckKind>,
+    /// For `type: container`: the container's name.
+    #[serde(default)]
+    pub container: Option<String>,
     /// What to check. HTTP: an address (default: the service's url). TCP: host:port.
     #[serde(default)]
     pub url: Option<String>,
@@ -66,6 +71,7 @@ pub struct CheckFull {
 pub enum CheckKind {
     Http,
     Tcp,
+    Container,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -85,8 +91,20 @@ pub struct CheckSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Probe {
-    Http { url: String, expect: Vec<(u16, u16)>, keyword: Option<String>, verify_tls: bool },
-    Tcp { host: String, port: u16 },
+    Http {
+        url: String,
+        expect: Vec<(u16, u16)>,
+        keyword: Option<String>,
+        verify_tls: bool,
+    },
+    Tcp {
+        host: String,
+        port: u16,
+    },
+    /// Docker's view of a container: running, and healthy if it has a health check.
+    Container {
+        name: String,
+    },
 }
 
 impl Probe {
@@ -98,6 +116,7 @@ impl Probe {
                 .and_then(|u| u.host_str().map(|h| u.port().map_or(h.to_string(), |p| format!("{h}:{p}"))))
                 .unwrap_or_else(|| url.clone()),
             Probe::Tcp { host, port } => format!("{host}:{port}"),
+            Probe::Container { name } => format!("container {name}"),
         }
     }
 }
@@ -175,6 +194,25 @@ fn tcp_target(raw: &str) -> Result<(String, u16), String> {
     Ok((host.to_string(), port))
 }
 
+/// A Docker container name: letters, digits, `_`, `.` and `-`.
+pub fn container_name(raw: &str) -> Result<String, String> {
+    let n = raw.trim().trim_start_matches('/');
+    let ok = !n.is_empty()
+        && n.len() <= 128
+        && n.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
+    if ok { Ok(n.to_string()) } else { Err(format!("`{raw}` is not a container name like jellyfin.")) }
+}
+
+/// A container check with the usual timing.
+pub fn container_check(name: &str) -> Result<CheckSpec, String> {
+    Ok(CheckSpec {
+        probe: Probe::Container { name: container_name(name)? },
+        interval: DEFAULT_INTERVAL,
+        timeout: DEFAULT_TIMEOUT,
+    })
+}
+
 /// Turns the config into a check, given the service's own (already valid) url.
 /// `Ok(None)` means: not checked.
 pub fn spec(def: Option<&CheckDef>, service_url: &str) -> Result<Option<CheckSpec>, String> {
@@ -211,7 +249,18 @@ pub fn spec(def: Option<&CheckDef>, service_url: &str) -> Result<Option<CheckSpe
     if timeout < Duration::from_secs(1) || timeout > Duration::from_secs(30) || timeout > interval {
         return Err("`timeout` must be between 1s and 30s, and not longer than the interval.".into());
     }
-    let probe = match full.kind.unwrap_or(CheckKind::Http) {
+    let kind = full.kind.unwrap_or(CheckKind::Http);
+    if full.container.is_some() && kind != CheckKind::Container {
+        return Err("`container` goes with `type: container`.".into());
+    }
+    let probe = match kind {
+        CheckKind::Container => {
+            if full.url.is_some() || full.expect.is_some() || full.keyword.is_some() || full.verify_tls.is_some() {
+                return Err("A container check takes only `container`, `interval` and `timeout`.".into());
+            }
+            let raw = full.container.as_deref().ok_or("A container check needs `container: <name>`.")?;
+            Probe::Container { name: container_name(raw)? }
+        }
         CheckKind::Http => {
             let url = match &full.url {
                 Some(u) => http_url(u)?,
