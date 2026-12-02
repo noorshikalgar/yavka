@@ -58,7 +58,7 @@ Concept files live in `docs/design/concepts/`:
 
 ## Polish issues to fix after the base build
 
-1. **Hidden corner tick on hover (v1).** The bottom-right orange tick is covered by the next tile because tiles overlap by 1px. Fix: draw the ticks inside the tile above its neighbours (z-index), or stop overlapping borders. Check both corners on all four edges of the grid.
+1. **Hidden corner tick on hover (v1).** *Fixed in Phase 2: the ticks sit inside the tile with their own z-index and tiles no longer overlap.* The bottom-right orange tick is covered by the next tile because tiles overlap by 1px. Fix: draw the ticks inside the tile above its neighbours (z-index), or stop overlapping borders. Check both corners on all four edges of the grid.
 2. **Better hover animations.** Current hovers are basic. Wanted: subtle and meaningful:
    - the tile lifts with a soft shadow;
    - corner ticks draw in;

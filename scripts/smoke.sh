@@ -7,6 +7,8 @@ set -euo pipefail
 
 BASE="${1:-http://127.0.0.1:8471}"
 SETUP_CODE="${SMOKE_CODE:-SMOKE-TEST-CODE}"
+# The server's config folder, if this machine can write to it (the sandbox's by default).
+CONFIG_DIR="${CONFIG_DIR-$(dirname "$0")/../data-test/config}"
 PASS='blue tram at dusk'
 WORK="$(mktemp -d)"
 JAR="$WORK/admin.jar"
@@ -134,6 +136,49 @@ expect 200 "change password"
 req POST /api/auth/password '{"current_password":"green lamp in fog","new_password":"blue tram at dusk"}'
 expect 200 "change it back"
 ok "the password can be changed"
+
+# --- the lab config ---------------------------------------------------------
+jq_py() { python -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+
+curl -s -o /dev/null -w '%{http_code}' "$BASE/api/dashboard" | grep -q 401 || fail "the dashboard needs a session"
+fetch /api/dashboard
+expect 200 "dashboard"
+[ "$(echo "$BODY" | jq_py "d['title']")" = "My lab" ] || fail "the starter config is loaded: $BODY"
+[ "$(echo "$BODY" | jq_py "len(d['config']['errors'])")" = 0 ] || fail "the starter config has no errors: $BODY"
+ok "the dashboard needs a session and starts from the starter config"
+
+# With the config folder at hand (the sandbox, or a folder mounted as /config),
+# check that a config split into files loads, reloads and reports mistakes.
+if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
+  [ -f "$CONFIG_DIR/config.yml" ] && [ -f "$CONFIG_DIR/config.schema.json" ] || fail "starter config and schema were written to $CONFIG_DIR"
+  mkdir -p "$CONFIG_DIR/lab"
+  printf 'groups:\n  - name: Media\n    services:\n      - {name: Jellyfin, url: "http://media.lan:8096"}\n' > "$CONFIG_DIR/lab/media.yaml"
+  printf 'groups:\n  - name: Media\n    services:\n      - {name: Sonarr, url: "http://media.lan:8989", tags: [tv]}\n' > "$CONFIG_DIR/lab/arr.yaml"
+  printf 'title: Smoke lab\ninclude: ["lab/*.yaml"]\nbookmarks:\n  - {name: Router, url: "http://192.168.1.1"}\n' > "$CONFIG_DIR/config.yml"
+  wait_for() { # wait_for <python expression on the dashboard> <label>
+    for _ in $(seq 1 20); do
+      fetch /api/dashboard
+      [ "$(echo "$BODY" | jq_py "$1")" = True ] && return 0
+      sleep 0.5
+    done
+    fail "$2: $BODY"
+  }
+  wait_for "d['title'] == 'Smoke lab' and len(d['groups']) == 1 and len(d['groups'][0]['services']) == 2 and d['config']['files'] == 3" "a split config reloads and merges"
+  ok "a config split into files reloads within seconds and merges groups"
+
+  printf 'groups:\n  - name: Media\n    services:\n      - {name: Sonarr, url: "javascript:alert(1)"}\n' > "$CONFIG_DIR/lab/arr.yaml"
+  wait_for "len(d['config']['errors']) == 1 and d['config']['errors'][0]['file'] == 'lab/arr.yaml' and d['config']['errors'][0]['line'] == 4" "a bad address is reported with file and line"
+  [ "$(echo "$BODY" | jq_py "len(d['groups'][0]['services'])")" = 2 ] || fail "the last good version is kept"
+  ok "a mistake is reported with its file and line; the last good version stays"
+
+  printf 'include: ["../*.yaml"]\n' > "$CONFIG_DIR/config.yml"
+  wait_for "'outside the config folder' in d['config']['errors'][0]['message']" "includes cannot leave the folder"
+  ok "includes cannot reach outside the config folder"
+  printf 'title: Smoke lab\ninclude: ["lab/*.yaml"]\n' > "$CONFIG_DIR/config.yml"
+  rm -f "$CONFIG_DIR/lab/arr.yaml"
+else
+  echo "  --   (set CONFIG_DIR to the server's config folder to test reloading)"
+fi
 
 # --- brute force (last: it locks this IP out for a while) --------------------
 codes=""

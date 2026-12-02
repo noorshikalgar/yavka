@@ -5,27 +5,31 @@ use std::sync::{Arc, Mutex};
 
 use sqlx::SqlitePool;
 
-use crate::config::Config;
+use crate::lab::store::LabStore;
 use crate::limiter::{Limiter, Policy};
+use crate::settings::Settings;
 
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
 
 pub struct Inner {
     pub db: SqlitePool,
-    pub cfg: Config,
+    pub cfg: Settings,
     pub limiter: Limiter,
+    /// The lab, from config.yml.
+    pub lab: Arc<LabStore>,
     /// The first-run setup code (normalised), while no admin exists.
     setup_code: Mutex<Option<String>>,
 }
 
 impl AppState {
-    pub fn new(db: SqlitePool, cfg: Config, setup_code: Option<String>) -> Self {
+    pub fn new(db: SqlitePool, cfg: Settings, lab: Arc<LabStore>, setup_code: Option<String>) -> Self {
         Self(Arc::new(Inner {
             db,
             cfg,
             limiter: Limiter::new(Policy::default()),
-            setup_code: Mutex::new(setup_code.map(|c| crate::config::normalize_code(&c))),
+            lab,
+            setup_code: Mutex::new(setup_code.map(|c| crate::settings::normalize_code(&c))),
         }))
     }
 

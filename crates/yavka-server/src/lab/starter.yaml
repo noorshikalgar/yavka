@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=./config.schema.json
+#
+# Yavka's configuration: the services in your lab and your bookmarks.
+# Yavka reloads this file a moment after you save it. If something is wrong,
+# the dashboard says where, and keeps showing the last version that worked.
+#
+# To start, remove the # in front of the example lines below and change them.
+# In VS Code with the YAML extension, you get completion and checks as you type.
+
+title: My lab
+
+# As it grows, split it into more files (paths or globs inside this folder).
+# Groups with the same name in several files are merged into one.
+# include: [lab/*.yaml]
+
+groups:
+#  - name: Infrastructure
+#    icon: server
+#    services:
+#      - name: Proxmox VE
+#        url: https://pve.lan:8006
+#        description: Hypervisor for all the VMs
+#      - name: Pi-hole
+#        url: http://dns.lan/admin
+#        tags: [dns, adblock]
+#
+#  - name: Media
+#    services:
+#      - name: Jellyfin
+#        url: http://media.lan:8096
+
+bookmarks:
+#  - name: Router
+#    url: http://192.168.1.1
+#    icon: router
