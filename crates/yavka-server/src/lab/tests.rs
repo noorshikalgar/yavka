@@ -92,6 +92,12 @@ fn bad_addresses_are_refused_with_the_line() {
     assert_eq!(e[0].line, Some(5));
     assert!(e[0].message.contains("http:// or https://"), "{}", e[0].message);
 
+    for bare in ["pve.lan:8006", "pve.lan", "10.0.0.5:8080/admin", "localhost:3000"] {
+        let e = errs(&format!("bookmarks:\n  - name: Bare\n    url: '{bare}'\n"));
+        assert!(e[0].message.contains(&format!("e.g. http://{bare}")), "{bare}: {}", e[0].message);
+    }
+    let e = errs("bookmarks:\n  - {name: J, url: 'javascript:alert(1)'}\n");
+    assert!(e[0].message.contains("not javascript:"), "{}", e[0].message);
     let e = errs("groups:\n  - name: A\n    services:\n      - name: Bare\n        url: pve.lan:8006\n");
     assert!(e[0].message.contains("http://pve.lan:8006") || e[0].message.contains("http://"), "{}", e[0].message);
 

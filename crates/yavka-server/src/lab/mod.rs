@@ -272,6 +272,10 @@ pub fn load(root: &Path) -> Load {
 
 fn yaml_problem(e: &serde_saphyr::Error) -> Problem {
     let mut message = UserMessageFormatter.format_message(e).into_owned();
+    message = message.trim_end().to_string();
+    if !message.ends_with(['.', '?', '!']) {
+        message.push('.');
+    }
     if let Some(hint) = field_hint(&message) {
         message.push_str(&format!(" Did you mean `{hint}`?"));
     }
@@ -337,7 +341,19 @@ fn clean_name(s: &Spanned<String>, what: &str, errors: &mut Vec<Problem>) -> Str
 /// Checks a URL and returns it with its host, or records why it is not usable.
 fn clean_url(s: &Spanned<String>, owner: &str, errors: &mut Vec<Problem>) -> Option<(String, String)> {
     let raw = s.value.trim();
+    // "nas.lan", "nas.lan:8080", "10.0.0.5:80/x": a host without http:// in front.
+    // (A real scheme such as javascript: has no dot in it and no port after it.)
+    let looks_like_host = !raw.contains("://")
+        && raw.split(':').next().is_some_and(|first| first.contains('.') || first == "localhost")
+        || raw.split_once(':').is_some_and(|(_, rest)| rest.starts_with(|c: char| c.is_ascii_digit()));
     let parsed = match url::Url::parse(raw) {
+        Ok(_) | Err(_) if looks_like_host && !raw.contains("://") => {
+            errors.push(Problem::error(
+                format!("The address of \"{owner}\" needs http:// or https:// in front, e.g. http://{raw}"),
+                at(s),
+            ));
+            return None;
+        }
         Ok(u) => u,
         Err(_) if !raw.contains("://") => {
             errors.push(Problem::error(
