@@ -19,6 +19,32 @@ A self-hosted homepage for your homelab, with the calm of a spy's operations con
   - API keys never reach the browser.
 - Ship as one small Docker image.
 
+## First run
+
+1. Start Yavka (see Docker below) and open `http://<your-server>:8470`.
+2. Yavka asks for a **setup code**, which it prints in its log:
+   ```sh
+   docker logs yavka
+   # ... Yavka is not set up yet. Open it in a browser and enter this setup code: 7KQM-4XPD
+   ```
+   This stops whoever reaches the page first from taking over your lab. To choose the code yourself, set `YAVKA_SETUP_CODE`.
+3. Choose the admin's username and password. You are signed in.
+
+### Forgot the password?
+
+On the server, run:
+
+```sh
+docker exec yavka /yavka reset-password            # the only account
+docker exec yavka /yavka reset-password asha       # a named account
+```
+
+It prints a new random password and signs that account out everywhere.
+
+### Reaching Yavka by a domain name
+
+Yavka answers to IP addresses, `localhost`, single-word names (`homelab`) and local-only domains (`.lan`, `.local`, `.home.arpa`, `.internal`) out of the box. For any other name, such as `yavka.example.com` behind a reverse proxy, add it to `YAVKA_ALLOWED_HOSTS`. Requests for other names are refused, which protects your lab from DNS rebinding attacks.
+
 ## Development
 
 You need Rust 1.85+, Node 22 and pnpm.
@@ -57,7 +83,12 @@ Settings come from environment variables:
 | `YAVKA_BIND` | `0.0.0.0:8470` | Address and port to listen on |
 | `YAVKA_DATA_DIR` | `./data` (`/data` in Docker) | Config file and database |
 | `YAVKA_WEB_DIR` | unset (`/web` in Docker) | Built web app; when unset, only the API is served |
+| `YAVKA_ALLOWED_HOSTS` | unset | Extra host names, comma-separated; `*.example.com` allowed |
+| `YAVKA_SETUP_CODE` | made up and logged | First-run setup code, at least 8 letters or digits |
+| `YAVKA_COOKIE_SECURE` | `auto` | `auto` marks the session cookie Secure when a proxy says HTTPS; `true` or `false` to force |
 | `RUST_LOG` | `yavka=info,tower_http=warn` | Log detail |
+
+Tests against the sandbox (`scripts/smoke.sh` needs a fresh server started with `YAVKA_SETUP_CODE=SMOKE-TEST-CODE`; `scripts/reset-test.sh` wipes it).
 
 ## Design
 

@@ -1,6 +1,6 @@
 # Yavka with Docker Compose (or as a Portainer stack).
 #   docker compose -f deploy/docker-compose.yml up -d
-# Then open http://<host>:8470
+# Then open http://<host>:8470 and enter the setup code from: docker logs yavka
 
 services:
   yavka:
@@ -16,6 +16,10 @@ services:
       - yavka-data:/data
     environment:
       TZ: Etc/UTC
+      # Names besides IPs, localhost and .lan/.local/.home.arpa/.internal, e.g. behind a reverse proxy:
+      # YAVKA_ALLOWED_HOSTS: yavka.example.com
+      # Choose the first-run setup code instead of reading it from the log:
+      # YAVKA_SETUP_CODE: change-me-1234
     # Yavka needs no extra privileges.
     read_only: true
     cap_drop: [ALL]

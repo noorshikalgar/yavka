@@ -154,6 +154,111 @@ kbd {
 	border-radius: var(--r-sm);
 }
 
+/* ---------- forms ---------- */
+.field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.label {
+	font-size: var(--t-md);
+	font-weight: 600;
+	color: var(--text-2);
+}
+.input {
+	width: 100%;
+	height: 44px;
+	padding: 0 var(--s3);
+	background: var(--bg);
+	border: 1px solid var(--line-2);
+	border-radius: var(--r-md);
+	color: var(--text);
+	font: var(--t-base) var(--sans);
+	outline: none;
+	transition:
+		border-color var(--fast),
+		background var(--fast);
+}
+.input::placeholder {
+	color: var(--faint);
+}
+.input:hover {
+	border-color: var(--graph);
+}
+.input:focus {
+	border-color: var(--accent);
+	background: var(--raise);
+}
+.input[aria-invalid='true'] {
+	border-color: var(--down);
+}
+.input.mono {
+	font-family: var(--mono);
+	letter-spacing: 0.08em;
+}
+.hint {
+	font-size: var(--t-sm);
+	color: var(--muted);
+}
+.field-error {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--t-sm);
+	color: var(--down);
+}
+
+/* ---------- buttons ---------- */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--s2);
+	height: 44px;
+	padding: 0 var(--s4);
+	border-radius: var(--r-md);
+	border: 1px solid var(--line-2);
+	background: var(--raise);
+	color: var(--text);
+	font: 600 var(--t-base) var(--sans);
+	cursor: pointer;
+	text-decoration: none;
+	transition:
+		border-color var(--fast),
+		background var(--fast),
+		filter var(--fast);
+}
+.btn:hover {
+	border-color: var(--text-2);
+	background: var(--hover);
+}
+.btn-primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--bg);
+}
+.btn-primary:hover {
+	background: var(--accent);
+	border-color: var(--accent);
+	filter: brightness(1.1);
+}
+.btn:disabled {
+	cursor: not-allowed;
+	opacity: 0.6;
+	filter: none;
+}
+.btn.wide {
+	width: 100%;
+}
+.spin {
+	animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
 /* Icons from @lucide/svelte: one transition so hover nudges stay simple. */
 .lucide {
 	flex: none;

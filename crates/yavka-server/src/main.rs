@@ -1,11 +1,22 @@
 //! Yavka server.
 
 mod app;
+mod auth;
 mod config;
+mod db;
+mod error;
+mod guard;
+mod limiter;
+mod state;
+#[cfg(test)]
+mod tests;
+
+use std::net::SocketAddr;
 
 use tracing_subscriber::EnvFilter;
 
 use crate::config::Config;
+use crate::state::AppState;
 
 /// `yavka healthcheck`: asks the running server for /api/health and exits 0
 /// or 1. Lets the container check itself without curl in the image.
@@ -33,10 +44,43 @@ fn main() -> anyhow::Result<std::process::ExitCode> {
             println!("yavka {}", app::VERSION);
             return Ok(std::process::ExitCode::SUCCESS);
         }
+        Some("reset-password") => {
+            let user = std::env::args().nth(2);
+            return tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(reset_password(user));
+        }
+        Some("help" | "--help" | "-h") => {
+            println!(
+                "yavka {}\n\n\
+                 yavka                          run the server\n\
+                 yavka reset-password [USER]    set a new random password and sign USER out everywhere\n\
+                 yavka healthcheck              exit 0 if the local server answers (for Docker)\n\
+                 yavka --version                print the version",
+                app::VERSION
+            );
+            return Ok(std::process::ExitCode::SUCCESS);
+        }
         _ => {}
     }
     tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(serve())?;
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// `yavka reset-password [USER]`: for when the password is forgotten.
+/// Needs access to the data folder, e.g. `docker exec yavka /yavka reset-password asha`.
+async fn reset_password(user: Option<String>) -> anyhow::Result<std::process::ExitCode> {
+    let cfg = Config::from_env()?;
+    let db = db::open(&cfg.data_dir).await?;
+    match auth::reset_password(&db, user.as_deref()).await {
+        Ok((username, password)) => {
+            println!("New password for {username}: {password}");
+            println!("All of {username}'s sessions were signed out. Change this password after signing in.");
+            Ok(std::process::ExitCode::SUCCESS)
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            Ok(std::process::ExitCode::FAILURE)
+        }
+    }
 }
 
 async fn serve() -> anyhow::Result<()> {
@@ -45,8 +89,23 @@ async fn serve() -> anyhow::Result<()> {
         .init();
 
     let cfg = Config::from_env()?;
-    std::fs::create_dir_all(&cfg.data_dir)
-        .map_err(|e| anyhow::anyhow!("cannot create the data folder {}: {e}", cfg.data_dir.display()))?;
+    let db = db::open(&cfg.data_dir).await?;
+
+    // Until the admin exists, setting Yavka up needs a code from this log,
+    // so whoever reaches the page first cannot take over the lab.
+    let setup_code = if auth::needs_setup(&db).await? {
+        let code = cfg.setup_code.clone().unwrap_or_else(auth::generate_setup_code);
+        if cfg.setup_code.is_some() {
+            tracing::warn!("Yavka is not set up yet. Open it in a browser and use the code from YAVKA_SETUP_CODE.");
+        } else {
+            tracing::warn!("Yavka is not set up yet. Open it in a browser and enter this setup code: {code}");
+        }
+        Some(code)
+    } else {
+        None
+    };
+    let state = AppState::new(db, cfg.clone(), setup_code);
+
     match &cfg.web_dir {
         Some(dir) if !dir.join("index.html").is_file() => {
             tracing::warn!("YAVKA_WEB_DIR is {} but it has no index.html", dir.display())
@@ -59,7 +118,9 @@ async fn serve() -> anyhow::Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!("cannot listen on {}: {e}", cfg.bind))?;
     tracing::info!("Yavka {} listening on http://{}", app::VERSION, cfg.bind);
-    axum::serve(listener, app::router(&cfg)).with_graceful_shutdown(shutdown_signal()).await?;
+    axum::serve(listener, app::router(state).into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     tracing::info!("Yavka stopped");
     Ok(())
 }
