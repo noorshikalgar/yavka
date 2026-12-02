@@ -4,7 +4,7 @@
 	import { ArrowDown, ArrowUp, Clock, Cpu, HardDrive, Info, Layers, Network, Server, Thermometer, TriangleAlert } from '@lucide/svelte';
 	import { bytes, mbps, ofTotal, seriesPath, uptime, type HostStats } from '#lib/host.ts';
 
-	let { stats }: { stats: HostStats | null } = $props();
+	let { stats, error = null }: { stats: HostStats | null; error?: string | null } = $props();
 
 	const w = $derived(stats?.warn ?? { cpu: 80, memory: 85, disk: 85, temp: 80 });
 	const rx = $derived(stats?.history.rx ?? []);
@@ -33,7 +33,12 @@
 	</div>
 {/snippet}
 
-{#if stats === null}
+{#if stats === null && error}
+	<section class="panel" aria-labelledby="host-h">
+		<div class="p-h"><Server size={17} strokeWidth={1.75} /><h2 id="host-h">Host</h2></div>
+		<p class="na"><TriangleAlert size={16} strokeWidth={1.75} /><span>The host stats could not be read: {error} Yavka tries again when the live connection is back.</span></p>
+	</section>
+{:else if stats === null}
 	<section class="panel" aria-busy="true" aria-label="Host">
 		<div class="p-h"><Server size={17} strokeWidth={1.75} /><h2>Host</h2></div>
 		<div class="p-b"><div class="sk"></div><div class="sk"></div><div class="sk short"></div></div>

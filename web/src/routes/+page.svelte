@@ -19,7 +19,8 @@
 		Timer,
 		TriangleAlert,
 		X,
-		ArrowRight
+		ArrowRight,
+		WifiOff
 	} from '@lucide/svelte';
 	import { invalidate } from '$app/navigation';
 	import Mark from '#lib/components/Mark.svelte';
@@ -37,24 +38,35 @@
 	import Scope from '#lib/components/Scope.svelte';
 	import { Live } from '#lib/live.svelte.ts';
 	import { ago, chips, duration, headline, issues, pct, summarize } from '#lib/health.ts';
-	import { auth } from '#lib/api.ts';
+	import { auth, isUnauthorized } from '#lib/api.ts';
 	import { iconFor } from '#lib/icons.ts';
-	import { filterGroups, plural, serviceCount } from '#lib/dashboard.ts';
+	import { filterGroups, filterLinks, plural, serviceCount, type Dashboard } from '#lib/dashboard.ts';
+	import { staleNote } from '#lib/stale.ts';
+	import KeyboardHelp from '#lib/components/KeyboardHelp.svelte';
+	import { ARROWS, nextBox, typing } from '#lib/keys.ts';
 
 	let { data } = $props();
 	const entry = $derived(data.entry.kind === 'in' ? data.entry : null);
-	const dash = $derived(data.dashboard);
+	// A failed refresh keeps the last dashboard on screen, marked as stale.
+	let lastGood = $state<Dashboard | null>(null);
+	$effect(() => {
+		if (data.dashboard) lastGood = data.dashboard;
+	});
+	const dash = $derived(data.dashboard ?? lastGood);
+	const refreshError = $derived(!data.dashboard && lastGood ? data.loadError : null);
 
 	let query = $state('');
 	let searchEl = $state<HTMLInputElement>();
 	let copied = $state(false);
 	let today = $state('');
 
+	const live = new Live();
 	const total = $derived(dash ? serviceCount(dash.groups) : 0);
-	const shown = $derived(dash ? filterGroups(dash.groups, query) : []);
+	const shown = $derived(dash ? filterGroups(dash.groups, query, (id) => live.statuses.get(id)?.state) : []);
+	const shownLinks = $derived(dash ? filterLinks(dash.bookmarks, query) : []);
+	let helpOpen = $state(false);
 	const shownCount = $derived(serviceCount(shown));
 	const empty = $derived(!!dash && total === 0 && dash.bookmarks.length === 0);
-	const live = new Live();
 	const allServices = $derived(dash ? dash.groups.flatMap((g) => g.services) : []);
 	const checkedStatuses = $derived(allServices.filter((s) => s.checked).flatMap((s) => (live.statuses.has(s.id) ? [live.statuses.get(s.id)!] : [])));
 	const sum = $derived(summarize(checkedStatuses));
@@ -76,6 +88,9 @@
 		if (onlyProblems && problems.length === 0) onlyProblems = false;
 	});
 	const connState = $derived(live.connection === 'live' ? 'online' : 'checking');
+	const stale = $derived(
+		staleNote({ connection: live.connection, downSince: live.downSince, now: live.now, refreshError, statusError: live.statusError })
+	);
 
 	// Docker, for admins: read again whenever the dashboard changes.
 	let docker = $state<DockerInfo | null>(null);
@@ -114,8 +129,9 @@ bookmarks:
 		const heartbeat = setInterval(async () => {
 			try {
 				if (!(await auth.session()).user) invalidate('yavka:session');
-			} catch {
-				invalidate('yavka:session');
+			} catch (e) {
+				// Signed out: back to sign-in. Unreachable: stay, and the banner says so.
+				if (isUnauthorized(e)) invalidate('yavka:session');
 			}
 		}, 30_000);
 		const onFocus = () => invalidate('yavka:dashboard');
@@ -127,11 +143,6 @@ bookmarks:
 			window.removeEventListener('focus', onFocus);
 		};
 	});
-
-	function typing(el: EventTarget | null) {
-		const t = el as HTMLElement | null;
-		return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-	}
 
 	function onKey(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
@@ -148,6 +159,25 @@ bookmarks:
 		} else if (e.key === 'Enter' && e.target === searchEl && shownCount > 0) {
 			// Enter in search jumps to the first match.
 			document.querySelector<HTMLAnchorElement>('a[data-tile]')?.focus();
+		} else if (e.key === '?' && !typing(e.target)) {
+			e.preventDefault();
+			helpOpen = true;
+		} else if (e.key === 'p' && !typing(e.target) && (problems.length || onlyProblems)) {
+			onlyProblems = !onlyProblems;
+		} else if (e.key in ARROWS && (e.target as HTMLElement | null)?.matches?.('a[data-tile]')) {
+			// Arrow keys move between tiles, following the grid on screen.
+			const links = [...document.querySelectorAll<HTMLAnchorElement>('a[data-tile]')];
+			const tiles = links.map((a) => a.closest('article') ?? a);
+			const boxes = tiles.map((t) => {
+				const r = t.getBoundingClientRect();
+				return { x: r.left, y: r.top + window.scrollY, w: r.width, h: r.height };
+			});
+			const to = nextBox(boxes, links.indexOf(e.target as HTMLAnchorElement), ARROWS[e.key]);
+			if (to >= 0) {
+				e.preventDefault();
+				links[to].focus();
+				tiles[to].scrollIntoView({ block: 'nearest', behavior: 'auto' });
+			}
 		}
 	}
 
@@ -175,6 +205,7 @@ bookmarks:
 </script>
 
 <svelte:window onkeydown={onKey} />
+<KeyboardHelp bind:open={helpOpen} />
 <svelte:head><title>{dash?.title ?? 'Yavka'}</title></svelte:head>
 
 {#if entry}
@@ -213,6 +244,13 @@ bookmarks:
 				<AccountMenu me={entry.me} />
 			</div>
 		</header>
+
+		{#if stale && dash}
+			<div class="stale" role="status">
+				<WifiOff size={18} strokeWidth={1.75} />
+				<p><b>{stale.title}.</b> <span>{stale.detail}</span></p>
+			</div>
+		{/if}
 
 		<main id="lab">
 			{#if dash}
@@ -361,10 +399,10 @@ bookmarks:
 							{/if}
 						</div>
 						<aside>
-							<HostPanel stats={live.host} />
+							<HostPanel stats={live.host} error={live.hostError} />
 							{#if docker?.enabled}<DockerPanel info={docker} />{/if}
 							<ActivityList events={live.events} now={live.now} />
-							{#if dash.bookmarks.length}<Bookmarks links={dash.bookmarks} />{/if}
+							{#if shownLinks.length}<Bookmarks links={shownLinks} />{/if}
 						</aside>
 					</div>
 				{/if}
@@ -381,6 +419,7 @@ bookmarks:
 		<footer>
 			<span><Keyboard size={15} strokeWidth={1.75} /><kbd>/</kbd> search</span>
 			<span><kbd>1</kbd>–<kbd>9</kbd> jump to a service</span>
+			<button class="keys" type="button" onclick={() => (helpOpen = true)}><kbd>?</kbd> all shortcuts</button>
 			<span class="r"><Lock size={15} strokeWidth={1.75} />Yavka {entry.version} · API keys stay on the server</span>
 		</footer>
 	</div>
@@ -910,8 +949,69 @@ bookmarks:
 	footer .r {
 		margin-left: auto;
 	}
+	.keys {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		padding: 2px 6px;
+		margin: -2px -6px;
+		border: 0;
+		border-radius: var(--r-sm);
+		background: none;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.keys:hover {
+		color: var(--text);
+		background: var(--hover);
+	}
+	.keys:focus-visible {
+		outline: 2px solid var(--accent);
+	}
 	footer :global(.lucide) {
 		color: var(--faint);
+	}
+
+	/* ---------- out of date ---------- */
+	.stale {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--s3);
+		margin-top: var(--s4);
+		padding: 12px var(--s4);
+		background: var(--warn-bg);
+		border: 1px solid var(--warn-line);
+		border-radius: var(--r-lg);
+		color: var(--text);
+		animation: drop var(--slow) var(--ease) both;
+	}
+	.stale :global(.lucide) {
+		flex: none;
+		margin-top: 2px;
+		color: var(--warn);
+	}
+	.stale p {
+		margin: 0;
+		font-size: var(--t-md);
+		line-height: 1.45;
+	}
+	.stale span {
+		color: var(--text-2);
+	}
+	@keyframes drop {
+		from {
+			opacity: 0;
+			transform: translateY(-4px);
+		}
+	}
+
+	/* Touch screens have no keyboard shortcuts to show. */
+	@media (hover: none) and (pointer: coarse) {
+		footer span:not(.r),
+		footer .keys {
+			display: none;
+		}
 	}
 
 	/* ---------- smaller screens ---------- */
@@ -951,8 +1051,19 @@ bookmarks:
 			grid-template-columns: minmax(0, 1fr);
 			gap: var(--s5);
 		}
+		/* A smaller radar beside its legend, so the tiles come sooner. */
 		.hero-scope {
 			order: 2;
+			flex-direction: row;
+			justify-content: center;
+			gap: var(--s5);
+		}
+		.hero-scope :global(.scope) {
+			max-width: 168px;
+		}
+		.legend {
+			flex-direction: column;
+			gap: var(--s2);
 		}
 		h1 {
 			font-size: 29px;
@@ -963,7 +1074,8 @@ bookmarks:
 		.tiles {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		footer span:not(.r) {
+		footer span:not(.r),
+		footer .keys {
 			display: none;
 		}
 		footer .r {

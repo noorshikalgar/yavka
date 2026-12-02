@@ -99,6 +99,16 @@ fetch /theme.js
 [ "$CODE" = 200 ] && echo "$BODY" | grep -q "yavka.theme" || fail "theme.js is served"
 ok "static assets are served"
 
+fetch /manifest.webmanifest
+[ "$CODE" = 200 ] && echo "$HEAD" | grep -qi 'content-type: application/manifest+json' || fail "the web app manifest is served: $HEAD"
+[ "$(echo "$BODY" | jq_py "d['start_url'] == '/' and len(d['icons']) >= 3")" = True ] || fail "the manifest lists its icons"
+fetch /service-worker.js
+[ "$CODE" = 200 ] && echo "$HEAD" | grep -qi 'cache-control: no-cache' || fail "the service worker is served and revalidated: $HEAD"
+echo "$BODY" | grep -q "/api/" || fail "the service worker leaves /api alone"
+fetch /icons/icon-192.png
+[ "$CODE" = 200 ] || fail "app icons are served"
+ok "it installs as an app: manifest, icons and service worker"
+
 for path in /../Cargo.toml /..%2fCargo.toml /%2e%2e/%2e%2e/etc/passwd; do
   fetch "$path"
   echo "$BODY" | grep -q 'workspace\|root:' && fail "path traversal: $path"

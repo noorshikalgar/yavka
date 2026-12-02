@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Palette } from '@lucide/svelte';
 	import { loadTheme, nextTheme, saveTheme, themeName, type ThemeId } from '#lib/theme.ts';
+	import { typing } from '#lib/keys.ts';
 
 	let theme = $state<ThemeId>(loadTheme());
 
@@ -10,8 +11,17 @@
 		saveTheme(theme);
 	}
 
+	// `t` switches the theme, unless a field or a dialog has the keys.
+	function onKey(e: KeyboardEvent) {
+		if (e.key !== 't' || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+		if (document.querySelector('dialog[open]')) return;
+		cycle();
+	}
+
 	const label = $derived(`Theme: ${themeName(theme)}. Switch to ${themeName(nextTheme(theme))}`);
 </script>
+
+<svelte:window onkeydown={onKey} />
 
 <button class="ibtn" type="button" onclick={cycle} title={label} aria-label={label}>
 	<Palette size={18} strokeWidth={1.75} />
