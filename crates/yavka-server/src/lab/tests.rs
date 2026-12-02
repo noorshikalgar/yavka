@@ -453,3 +453,30 @@ fn a_missing_main_file_explains_what_to_do() {
     assert!(e[0].message.starts_with("There is no config.yml in"), "{}", e[0].message);
     assert!(e[0].message.contains("user 10001"), "{}", e[0].message);
 }
+
+// ---------- check: in the config ----------
+
+#[test]
+fn checks_come_from_the_config() {
+    let (d, _) = ok(
+        "groups:\n  - name: A\n    services:\n      - {name: Web, url: 'http://web.lan'}\n      - {name: Off, url: 'http://off.lan', check: false}\n      - {name: Db, url: 'http://db.lan', check: {type: tcp, url: 'db.lan:5432'}}\n",
+    );
+    let s = &d.groups[0].services;
+    assert!(s[0].checked && s[0].check.is_some());
+    assert!(!s[1].checked && s[1].check.is_none());
+    assert_eq!(s[2].check.as_ref().unwrap().probe.target(), "db.lan:5432");
+}
+
+#[test]
+fn check_mistakes_point_at_the_service() {
+    let e = errs(
+        "groups:\n  - name: A\n    services:\n      - name: Web\n        url: 'http://web.lan'\n        check: {interval: 1s}\n",
+    );
+    assert_eq!(e[0].line, Some(4), "{e:?}");
+    assert!(e[0].message.contains("The check of \"Web\"") && e[0].message.contains("10s and 1h"), "{}", e[0].message);
+
+    let e = errs(
+        "groups:\n  - name: A\n    services:\n      - name: Web\n        url: 'http://web.lan'\n        check: {intervall: 30s}\n",
+    );
+    assert!(e[0].message.contains("`check` must be false, an address, or a block"), "{}", e[0].message);
+}

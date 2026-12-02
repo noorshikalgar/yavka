@@ -16,7 +16,7 @@ const PASS: &str = "blue tram at dusk";
 struct Harness {
     app: Router,
     state: AppState,
-    _dir: tempfile::TempDir,
+    pub _dir: tempfile::TempDir,
 }
 
 struct Res {
@@ -44,7 +44,8 @@ async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
     let db = crate::db::open_memory().await;
     let dir = tempfile::tempdir().unwrap();
     let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().to_path_buf()));
-    let state = AppState::new(db, c, lab, Some(CODE.into()));
+    let checks = crate::checks::Engine::new(db.clone(), lab.clone()).unwrap();
+    let state = AppState::new(db, c, lab, checks, Some(CODE.into()));
     Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }
 
@@ -429,4 +430,75 @@ async fn session_endpoint_answers_in_one_call() {
     assert_eq!(r.status, StatusCode::OK, "a bad cookie is not an error here");
     assert_eq!(r.json()["user"], Value::Null);
     assert_eq!(r.json()["needs_setup"], false);
+}
+
+// ---------- health checks over the API ----------
+
+#[tokio::test]
+async fn health_endpoints_need_a_session() {
+    let h = harness().await;
+    h.setup().await;
+    for path in ["/api/status", "/api/events", "/api/stream"] {
+        assert_eq!(h.get(path, None).await.status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let r = h.send(Method::POST, "/api/services/a/b/check", Some(json!({})), None, &[]).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn check_now_runs_a_real_check() {
+    // A tiny service to check.
+    let app = axum::Router::new().route("/", axum::routing::get(|| async { "hello" }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let h = harness().await;
+    let token = h.setup().await;
+    std::fs::write(
+        h._dir.path().join("config.yml"),
+        format!("groups:\n  - name: Lab\n    services:\n      - {{name: Echo, url: 'http://{addr}/'}}\n"),
+    )
+    .unwrap();
+    assert!(h.state.lab.reload());
+    h.state.checks.sync().await;
+
+    let r = h.get("/api/status", Some(&token)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["services"][0]["state"], "pending");
+
+    let r = h.post("/api/services/lab/echo/check", json!({}), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json()["state"], "up");
+    assert_eq!(r.json()["code"], 200);
+    assert_eq!(r.json()["history"].as_array().unwrap().len(), 48);
+
+    let r = h.post("/api/services/lab/nope/check", json!({}), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = h.post("/api/services/lab/echo", json!({}), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let r = h.get("/api/events?limit=5", Some(&token)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.json()["events"].as_array().unwrap().is_empty(), "first up is not news");
+}
+
+#[tokio::test]
+async fn the_live_stream_opens_with_hello() {
+    use http_body_util::BodyExt;
+    let h = harness().await;
+    let token = h.setup().await;
+    let req = Request::builder()
+        .uri("/api/stream")
+        .header("host", "localhost:8470")
+        .header("cookie", format!("yavka_session={token}"))
+        .body(Body::empty())
+        .unwrap();
+    let res = h.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers()["content-type"], "text/event-stream");
+    let mut body = res.into_body();
+    let frame = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap().unwrap().unwrap();
+    let text = String::from_utf8_lossy(frame.data_ref().unwrap()).to_string();
+    assert!(text.contains("event: hello") && text.contains("asha"), "{text}");
 }
