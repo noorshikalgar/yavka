@@ -1,0 +1,81 @@
+// The live connection: every check result and activity line as it happens,
+// over one Server-Sent Events stream. Reconnects on its own.
+import { SvelteMap } from 'svelte/reactivity';
+import { fetchEvents, fetchStatus, type HealthEvent, type Status } from './health.ts';
+
+export type Connection = 'connecting' | 'live' | 'reconnecting';
+
+export class Live {
+	statuses = new SvelteMap<string, Status>();
+	events = $state<HealthEvent[]>([]);
+	connection = $state<Connection>('connecting');
+	/** Seconds since 1970, ticking, for "4 min ago". */
+	now = $state(Date.now() / 1000);
+	/** Called when the config changed or the session ended. */
+	private hooks: { dashboard?: () => void; signout?: () => void } = {};
+	private es: EventSource | null = null;
+	private timer: ReturnType<typeof setInterval> | undefined;
+	private skew = 0;
+
+	start(hooks: { dashboard?: () => void; signout?: () => void }) {
+		this.hooks = hooks;
+		this.timer = setInterval(() => (this.now = Date.now() / 1000 + this.skew), 5000);
+		this.open();
+		void this.refresh();
+	}
+
+	stop() {
+		this.es?.close();
+		this.es = null;
+		clearInterval(this.timer);
+	}
+
+	/** Everything again, e.g. after a reconnect. */
+	async refresh() {
+		try {
+			const [s, e] = await Promise.all([fetchStatus(), fetchEvents(100)]);
+			// Use the server's clock for "ago", in case this device's clock is off.
+			this.skew = s.now - Date.now() / 1000;
+			this.now = s.now;
+			const ids = new Set(s.services.map((x) => x.id));
+			for (const id of [...this.statuses.keys()]) if (!ids.has(id)) this.statuses.delete(id);
+			for (const x of s.services) this.statuses.set(x.id, x);
+			this.events = e.events;
+		} catch {
+			/* the heartbeat and the layout deal with a server that is gone */
+		}
+	}
+
+	put(s: Status) {
+		this.statuses.set(s.id, s);
+	}
+
+	private open() {
+		this.es?.close();
+		const es = new EventSource('/api/stream');
+		this.es = es;
+		es.addEventListener('hello', () => {
+			const wasDown = this.connection === 'reconnecting';
+			this.connection = 'live';
+			if (wasDown) void this.refresh();
+		});
+		es.addEventListener('status', (m) => this.put(JSON.parse((m as MessageEvent).data)));
+		es.addEventListener('event', (m) => {
+			const ev: HealthEvent = JSON.parse((m as MessageEvent).data);
+			if (!this.events.some((e) => e.id === ev.id)) this.events = [ev, ...this.events].slice(0, 100);
+		});
+		es.addEventListener('dashboard', () => {
+			this.hooks.dashboard?.();
+			void this.refresh();
+		});
+		es.addEventListener('resync', () => void this.refresh());
+		es.addEventListener('signout', () => {
+			this.stop();
+			this.hooks.signout?.();
+		});
+		es.onerror = () => {
+			// EventSource retries by itself; say so in the header meanwhile.
+			if (this.es === es) this.connection = 'reconnecting';
+		};
+	}
+}

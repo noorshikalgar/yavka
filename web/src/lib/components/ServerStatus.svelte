@@ -3,7 +3,7 @@
 	// shape, a word and a colour, never colour alone.
 	import { Unplug } from '@lucide/svelte';
 
-	let { state, version }: { state: 'checking' | 'online' | 'offline'; version?: string } = $props();
+	let { state, version, label }: { state: 'checking' | 'online' | 'offline'; version?: string; label?: string } = $props();
 </script>
 
 <span class="status {state}" role="status" title={state === 'online' ? `Connected to Yavka ${version}` : undefined}>
@@ -12,7 +12,7 @@
 		<span>Offline</span>
 	{:else}
 		<span class="dot" aria-hidden="true"></span>
-		<span>{state === 'online' ? 'Live' : 'Connecting'}</span>
+		<span>{label ?? (state === 'online' ? 'Live' : 'Connecting')}</span>
 	{/if}
 </span>
 

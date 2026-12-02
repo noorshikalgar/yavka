@@ -473,6 +473,12 @@ async fn check_now_runs_a_real_check() {
     assert_eq!(r.json()["code"], 200);
     assert_eq!(r.json()["history"].as_array().unwrap().len(), 48);
 
+    for _ in 0..5 {
+        assert_eq!(h.post("/api/services/lab/echo/check", json!({}), Some(&token)).await.status, StatusCode::OK);
+    }
+    let r = h.post("/api/services/lab/echo/check", json!({}), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "manual checks are limited");
+
     let r = h.post("/api/services/lab/nope/check", json!({}), Some(&token)).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     let r = h.post("/api/services/lab/echo", json!({}), Some(&token)).await;
@@ -501,4 +507,25 @@ async fn the_live_stream_opens_with_hello() {
     let frame = tokio::time::timeout(std::time::Duration::from_secs(2), body.frame()).await.unwrap().unwrap().unwrap();
     let text = String::from_utf8_lossy(frame.data_ref().unwrap()).to_string();
     assert!(text.contains("event: hello") && text.contains("asha"), "{text}");
+}
+
+#[tokio::test]
+async fn the_app_is_never_served_stale() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("index.html"), "<!doctype html><title>Yavka</title>").unwrap();
+    std::fs::create_dir_all(dir.path().join("_app/immutable/entry")).unwrap();
+    std::fs::write(dir.path().join("_app/immutable/entry/start.abc123.js"), "1").unwrap();
+    std::fs::write(dir.path().join("theme.js"), "1").unwrap();
+    let web = dir.path().to_path_buf();
+    let h = harness_with(|c| c.web_dir = Some(web)).await;
+
+    for path in ["/", "/login", "/theme.js"] {
+        assert_eq!(h.get(path, None).await.headers["cache-control"], "no-cache", "{path} is checked again each time");
+    }
+    let r = h.get("/_app/immutable/entry/start.abc123.js", None).await;
+    assert_eq!(r.headers["cache-control"], "public, max-age=31536000, immutable");
+    let r = h.get("/_app/immutable/entry/gone.js", None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "a missing build file is not answered with index.html");
+    assert_eq!(r.headers["cache-control"], "no-cache");
+    assert_eq!(h.get("/api/health", None).await.headers["cache-control"], "no-store", "the API keeps no-store");
 }

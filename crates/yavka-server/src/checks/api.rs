@@ -44,11 +44,13 @@ async fn events(State(st): State<AppState>, _user: CurrentUser, Query(q): Query<
 /// `POST /api/services/<group>/<service>/check`: check it now.
 async fn check_now(State(st): State<AppState>, user: CurrentUser, Path(rest): Path<String>) -> AppResult<Json<Value>> {
     let Some(id) = rest.strip_suffix("/check") else { return Err(AppError::NotFound) };
-    // One manual check per service at a time, and not more than every 3 s.
+    // A few manual checks of a service in a row are fine; then a short wait,
+    // so a stuck button or a script cannot hammer a service.
     let key = format!("check-now:{id}");
     st.limiter.check(&key).map_err(AppError::TooManyRequests)?;
     let status =
         st.checks.check_now(id).await.ok_or_else(|| AppError::bad("There is no checked service with that id."))?;
+    st.limiter.fail(&key);
     tracing::info!("{} asked for a check of {id}", user.username);
     Ok(Json(json!(status)))
 }

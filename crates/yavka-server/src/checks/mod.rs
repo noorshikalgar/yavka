@@ -504,6 +504,11 @@ pub fn next_state(prev: State, o: &Outcome, failures: u32, baseline_ms: Option<u
         // One failure keeps the last state (or stays pending); two make it down.
         return if failures >= FAILS_FOR_DOWN { State::Down } else { prev };
     }
+    // A service that was just down is often slow on its first answer (a cold
+    // start): call it up, and judge its speed from the next check on.
+    if prev == State::Down {
+        return State::Up;
+    }
     let ms = o.latency_ms.unwrap_or(0);
     let slow = match baseline_ms {
         Some(b) => ms > 500 && ms > b.saturating_mul(3),

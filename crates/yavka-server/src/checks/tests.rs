@@ -36,6 +36,12 @@ fn slow_is_relative_to_the_usual() {
     assert_eq!(next_state(State::Up, &ok(2500), 0, None), State::Slow);
 }
 
+#[test]
+fn a_cold_start_after_being_down_is_not_slow() {
+    assert_eq!(next_state(State::Down, &ok(900), 0, Some(41)), State::Up, "first answer back");
+    assert_eq!(next_state(State::Up, &ok(900), 0, Some(41)), State::Slow, "still slow next time: now it counts");
+}
+
 // ---------- probes against a real local server ----------
 
 async fn test_server() -> (String, tokio::task::JoinHandle<()>) {
