@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safehouse v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0a0b; --win:#0f0f11; --bar:#151518; --row:#131316;
+  --line:#222226; --line2:#303036;
+  --text:#e9e9ea; --muted:#8e8e94; --dim:#5b5b61;
+  --or:#ff6a1a; --or-soft:rgba(255,106,26,.12); --or-line:rgba(255,106,26,.5);
+  --red:#ff3b3b; --red-soft:rgba(255,59,59,.1);
+  --ok:#cfcfd2;
+  --ui:"Barlow Semi Condensed",system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--text); font:15px/1.45 var(--ui); min-height:100vh; overflow-x:hidden; -webkit-font-smoothing:antialiased}
+.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.caps{text-transform:uppercase; letter-spacing:.06em}
+.mono{font-family:var(--mono)}
+.btn{font:500 12px var(--mono); color:var(--muted); background:none; border:0; padding:0; cursor:pointer; letter-spacing:.04em; white-space:nowrap}
+.btn:hover{color:var(--or)}
+
+/* ---------- top system bar ---------- */
+.sys{position:sticky; top:0; z-index:20; display:flex; align-items:stretch; height:46px; background:rgba(10,10,11,.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--line)}
+.sys > *{display:flex; align-items:center; padding:0 16px; border-right:1px solid var(--line)}
+.sys .brand{gap:10px; font:600 15px var(--ui); letter-spacing:.24em}
+.sys .brand svg{width:22px; height:22px; color:var(--or)}
+.crumb{gap:8px; font:600 13px var(--ui); letter-spacing:.06em; color:var(--muted)}
+.crumb b{color:var(--text); font-weight:600}
+.crumb.on{box-shadow:inset 0 -2px 0 var(--or)}
+.crumb .x{margin-left:10px; width:15px; height:15px; border:1px solid var(--line2); display:grid; place-items:center; color:var(--dim)}
+.crumb .x svg{width:9px; height:9px}
+.sys .search{flex:1; padding:0; border-right:1px solid var(--line); position:relative; min-width:180px}
+.sys .search input{width:100%; height:100%; background:none; border:0; outline:none; color:var(--text); font:14px var(--mono); padding:0 44px 0 40px}
+.sys .search input::placeholder{color:var(--dim)}
+.sys .search:focus-within{box-shadow:inset 0 -2px 0 var(--or)}
+.sys .search .icon{position:absolute; left:16px; color:var(--dim)}
+.sys .search kbd{position:absolute; right:14px}
+kbd{font:500 11px var(--mono); color:var(--muted); border:1px solid var(--line2); padding:1px 6px}
+.views{gap:6px; font:600 12px var(--ui); letter-spacing:.08em; color:var(--muted)}
+.views i{width:11px; height:11px; border:1px solid var(--line2); display:inline-block; cursor:pointer}
+.views i.on{background:var(--or); border-color:var(--or)}
+.sess{gap:8px; font:600 12px var(--ui); letter-spacing:.1em; color:var(--muted)}
+.sess b{color:var(--or); font-weight:600}
+.sys .who{font:500 12.5px var(--mono); color:var(--muted); gap:10px; border-right:0}
+.sys .who b{color:var(--text); font-weight:500}
+
+/* ---------- workspace ---------- */
+.ws{max-width:1440px; margin:0 auto; padding:22px 22px 70px; display:grid; grid-template-columns:1fr 340px; gap:18px}
+.col{display:flex; flex-direction:column; gap:18px; min-width:0}
+
+/* ---------- window chrome ---------- */
+.win{background:var(--win); border:1px solid var(--line); position:relative; min-width:0}
+.win-h{display:flex; align-items:center; gap:10px; height:36px; padding:0 10px 0 12px; background:var(--bar); border-bottom:1px solid var(--line)}
+.sq{width:10px; height:10px; border:1px solid var(--muted); display:grid; place-items:center; flex:none}
+.sq::after{content:""; width:4px; height:4px; background:var(--muted)}
+.win-h h2,.win-h h3{margin:0; font:600 14px var(--ui); letter-spacing:.06em; text-transform:uppercase; white-space:nowrap}
+.win-h .sub{color:var(--dim); font:400 14px var(--ui); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
+.win-h .sub::before{content:"— "; color:var(--line2)}
+.win-h .end{margin-left:auto; display:flex; align-items:center; gap:12px; flex:none}
+.xb{width:17px; height:17px; border:1px solid var(--line2); display:grid; place-items:center; color:var(--dim); background:none; padding:0; cursor:pointer}
+.xb svg{width:10px; height:10px}
+.xb:hover{color:var(--or); border-color:var(--or-line)}
+.win-f{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px; border-top:1px solid var(--line); font:500 11.5px var(--mono); color:var(--dim)}
+
+/* ---------- situation ---------- */
+.top{display:grid; grid-template-columns:1fr 300px; gap:18px}
+.sit{padding:26px 26px 22px}
+.sit .meta{font:500 12px var(--mono); color:var(--dim); letter-spacing:.04em}
+.sit .meta b{color:var(--muted); font-weight:500}
+.sit h1{margin:12px 0 22px; font:500 46px/1.02 var(--ui); letter-spacing:.01em; text-transform:uppercase; min-height:2.04em}
+.sit h1 em{font-style:normal; color:var(--or)}
+.caret{display:inline-block; width:12px; height:.72em; background:var(--or); margin-left:6px; vertical-align:baseline; animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.kv{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); border:1px solid var(--line)}
+.kv div{padding:10px 12px; border-right:1px solid var(--line)}
+.kv div:last-child{border-right:0}
+.kv small{display:block; font:600 11.5px var(--ui); letter-spacing:.1em; color:var(--dim); text-transform:uppercase}
+.kv b{display:block; font:400 22px/1.2 var(--mono); margin-top:4px; letter-spacing:-.02em}
+.kv b span{font-size:12px; color:var(--dim)}
+
+/* scope window */
+.scope-b{padding:16px; display:flex; justify-content:center; position:relative}
+.scope-b::before,.scope-b::after{content:""; position:absolute; top:16px; bottom:16px; width:1px; background:repeating-linear-gradient(var(--line2) 0 2px, transparent 2px 7px)}
+.scope-b::before{left:12px} .scope-b::after{right:12px}
+.scope{position:relative; width:100%; max-width:228px; aspect-ratio:1}
+.scope svg{position:absolute; inset:0; width:100%; height:100%}
+.sweep{position:absolute; inset:0; border-radius:50%;
+  background:conic-gradient(from 0deg, transparent 0 300deg, rgba(255,106,26,.08) 340deg, rgba(255,106,26,.3) 359.5deg, transparent 360deg);
+  animation:spin 6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dot{position:absolute; width:5px; height:5px; margin:-2.5px 0 0 -2.5px; background:var(--ok); opacity:.45}
+.dot.or{background:var(--or); opacity:1}
+.dot.red{background:var(--red); opacity:1; animation:breathe 1.2s ease-in-out infinite}
+.dot.red::after{content:""; position:absolute; inset:-6px; border:1px solid var(--red); animation:ring 1.8s ease-out infinite}
+@keyframes breathe{50%{opacity:.3}}
+@keyframes ring{from{transform:scale(.3); opacity:1} to{transform:scale(2.2); opacity:0}}
+.dot-l{position:absolute; transform:translate(8px,-50%); font:500 10px var(--mono); white-space:nowrap}
+
+/* ---------- groups and asset windows ---------- */
+.group-h{display:flex; align-items:center; gap:10px; margin:6px 0 10px; font:600 13px var(--ui); letter-spacing:.08em; text-transform:uppercase; color:var(--muted)}
+.group-h b{color:var(--text); font-weight:600}
+.group-h .gt{color:var(--dim)}
+.group-h::after{content:""; flex:1; height:1px; background:var(--line)}
+.group-h .n{order:2; font:500 11.5px var(--mono); color:var(--dim)}
+.assets{display:grid; grid-template-columns:repeat(auto-fill, minmax(250px,1fr)); gap:12px}
+.group{margin-bottom:8px}
+
+.asset{display:block; color:inherit; text-decoration:none; outline:none; transition:border-color .2s; opacity:0; animation:in .4s ease-out forwards}
+@keyframes in{from{opacity:0; transform:translateY(4px)} to{opacity:1; transform:none}}
+.asset:hover,.asset:focus-visible{border-color:var(--line2)}
+.asset:hover .sq,.asset:focus-visible .sq{border-color:var(--or)}
+.asset:hover .sq::after,.asset:focus-visible .sq::after{background:var(--or)}
+.asset .win-h .ic{color:var(--muted)}
+.asset .win-h h3{overflow:hidden; text-overflow:ellipsis; min-width:0}
+.nb{font:500 11px var(--mono); color:var(--dim)}
+
+.rows{padding:6px 0}
+.row{display:grid; grid-template-columns:20px 1fr auto; align-items:center; gap:10px; padding:5px 12px}
+.chev{width:20px; height:20px; border:1px solid var(--line); display:grid; place-items:center; color:var(--dim)}
+.chev svg{width:11px; height:11px}
+.row .k{font:600 12px var(--ui); letter-spacing:.1em; text-transform:uppercase; color:var(--dim)}
+.row .v{font:400 13px var(--mono); color:var(--text); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.row .v.dim{color:var(--muted)}
+.spark{display:block; width:calc(100% - 24px); height:22px; margin:4px 12px 10px}
+.spark path{fill:none; stroke:var(--line2); stroke-width:1.2; vector-effect:non-scaling-stroke}
+.asset:hover .spark path{stroke:var(--muted)}
+
+/* attention states */
+.asset.warn{border-color:var(--or-line)}
+.asset.warn .win-h{background:linear-gradient(90deg, var(--or-soft), var(--bar) 70%)}
+.asset.warn .sq{border-color:var(--or)} .asset.warn .sq::after{background:var(--or); animation:breathe 2s infinite}
+.asset.warn .st{color:var(--or)}
+.asset.warn .spark path{stroke:var(--or-line)}
+.asset.down{border-color:rgba(255,59,59,.5)}
+.asset.down .win-h{background:linear-gradient(90deg, var(--red-soft), var(--bar) 70%)}
+.asset.down .sq{border-color:var(--red)} .asset.down .sq::after{background:var(--red); animation:breathe 1s infinite}
+.asset.down .st{color:var(--red)}
+.asset.down .spark path{stroke:rgba(255,59,59,.5)}
+.acts{display:flex; gap:16px; padding:0 12px 10px}
+.hidden{display:none}
+
+/* ---------- side windows ---------- */
+.meter{display:grid; grid-template-columns:20px 52px 1fr 48px; align-items:center; gap:10px; padding:7px 12px}
+.meter .v{font:400 13px var(--mono); text-align:right}
+.stripe{height:9px; background:var(--row); border:1px solid var(--line); position:relative; overflow:hidden}
+.stripe span{position:absolute; left:0; top:0; bottom:0; width:0; transition:width 1.2s cubic-bezier(.2,.7,.2,1);
+  background:repeating-linear-gradient(-60deg, var(--ok) 0 2px, transparent 2px 5px)}
+.stripe.or span{background:repeating-linear-gradient(-60deg, var(--or) 0 2px, transparent 2px 5px)}
+.stripe.run span{width:100%; background:repeating-linear-gradient(-60deg, var(--or) 0 2px, transparent 2px 5px); background-size:11.5px 100%; animation:slide .9s linear infinite}
+@keyframes slide{to{background-position:11.5px 0}}
+.sweepbar{display:grid; grid-template-columns:20px 1fr auto; gap:10px; align-items:center; padding:9px 12px 12px; border-top:1px solid var(--line)}
+.sweepbar .k{font:600 12px var(--ui); letter-spacing:.1em; color:var(--muted); text-transform:uppercase}
+.sweepbar .k b{color:var(--or); font-weight:600}
+.sweepbar .t{font:400 12px var(--mono); color:var(--muted)}
+.net{padding:8px 12px 4px}
+.net-h{display:flex; justify-content:space-between; font:500 11.5px var(--mono); color:var(--dim); margin-bottom:6px}
+.net svg{display:block; width:100%; height:40px}
+
+/* terminal-style activity */
+.term{padding:12px 14px; font:400 12.5px/1.7 var(--mono); color:var(--muted); overflow-x:auto}
+.term .p{color:var(--dim)}
+.term .c{color:var(--text)}
+.term .o{color:var(--or)} .term .r{color:var(--red)} .term .g{color:var(--dim)}
+.term .line{white-space:pre}
+.term .cur{display:inline-block; width:7px; height:13px; background:var(--muted); vertical-align:-2px; animation:blink 1s steps(1) infinite}
+
+/* bookmarks as a file list */
+.files{list-style:none; margin:0; padding:6px 0}
+.files a{display:flex; align-items:center; gap:10px; padding:6px 12px; color:var(--muted); text-decoration:none; font:500 14px var(--ui)}
+.files a .icon{width:15px; height:15px}
+.files a span{margin-left:auto; font:400 11.5px var(--mono); color:var(--dim)}
+.files a i{width:9px; height:9px; border:1px solid var(--line2)}
+.files a:hover{background:var(--row); color:var(--text)}
+.files a:hover .icon{color:var(--or)}
+
+/* ---------- bottom dock ---------- */
+.dock{position:fixed; left:0; right:0; bottom:0; z-index:20; height:38px; display:flex; align-items:center; gap:22px; padding:0 18px;
+  background:rgba(10,10,11,.94); border-top:1px solid var(--line); font:500 11.5px var(--mono); color:var(--dim)}
+.dock span{display:flex; align-items:center; gap:7px; white-space:nowrap}
+.dock .r{margin-left:auto}
+.dock .tag{color:var(--or); border:1px solid var(--or-line); padding:2px 7px; letter-spacing:.1em}
+
+/* ---------- responsive ---------- */
+@media (max-width:1180px){
+  .ws{grid-template-columns:1fr}
+  .side{display:grid; grid-template-columns:1fr 1fr; gap:18px}
+  .views,.sess{display:none}
+}
+@media (max-width:760px){
+  .ws{padding:14px 12px 60px; gap:14px}
+  .top{grid-template-columns:1fr}
+  .side{grid-template-columns:1fr}
+  .crumb:not(.on),.sys .who .ip{display:none}
+  .crumb .x{display:none}
+  .sys .brand b{display:none}
+  .sys > *{padding:0 12px}
+  .sys .who{padding-right:12px}
+  .sys .who b:not(#clk){display:none}
+  .sys .search{min-width:0}
+  .sys .search input{padding-right:12px}
+  .sys .search kbd{display:none}
+  .sit{padding:18px 16px}
+  .sit h1{font-size:32px}
+  .kv{grid-template-columns:1fr 1fr}
+  .kv div:nth-child(2){border-right:0}
+  .kv div:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .assets{grid-template-columns:1fr}
+  .dock .hide-s,.dock span:nth-child(2){display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important; transition:none !important}
+  .asset{opacity:1}
+  .stripe.run span{width:40%}
+}
+</style>
+</head>
+<body>
+
+<!-- Icons: Lucide (ISC licence) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect width="16" height="16" x="4" y="4" rx="2"/><rect width="6" height="6" x="9" y="9" rx="1"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 28 28"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></symbol>
+</svg>
+
+<nav class="sys">
+  <div class="brand"><svg><use href="#i-mark"/></svg><b>SAFEHOUSE</b></div>
+  <div class="crumb on">OPS <svg class="icon" style="width:12px;height:12px"><use href="#i-chev"/></svg> <b>OVERVIEW</b><span class="x"><svg class="icon"><use href="#i-x"/></svg></span></div>
+  <div class="crumb">OPS <svg class="icon" style="width:12px;height:12px"><use href="#i-chev"/></svg> <b>STATIONS</b><span class="x"><svg class="icon"><use href="#i-x"/></svg></span></div>
+  <label class="search">
+    <svg class="icon"><use href="#i-search"/></svg>
+    <input id="q" type="search" placeholder="find asset, host, tag" autocomplete="off" aria-label="Search assets">
+    <kbd>/</kbd>
+  </label>
+  <div class="views">LAYOUT: <i class="on" title="Windows"></i><i title="List"></i><i title="Wall"></i></div>
+  <div class="sess">SESSION: <b>ACTIVE</b></div>
+  <div class="who"><span class="ip">10.0.0.4 —</span> <b>admin</b> <b id="clk">--:--</b></div>
+</nav>
+
+<div class="ws">
+  <div class="col">
+    <div class="top">
+      <section class="win">
+        <div class="win-h"><span class="sq"></span><h2>Situation</h2><span class="sub" id="date">today</span>
+          <div class="end"><span class="nb">00</span><button class="xb" aria-label="Collapse"><svg class="icon"><use href="#i-x"/></svg></button></div></div>
+        <div class="sit">
+          <div class="meta">REPORT: <b>SH-1202</b> &nbsp;·&nbsp; SOURCE: <b>12 checks / 30 s</b> &nbsp;·&nbsp; KEYS: <b>server-side</b></div>
+          <h1 id="headline" aria-live="polite"></h1>
+          <div class="kv">
+            <div><small>Online</small><b>10<span> /12</span></b></div>
+            <div><small>Uptime 7d</small><b>99.94<span>%</span></b></div>
+            <div><small>Median</small><b>24<span> ms</span></b></div>
+            <div><small>Stations</small><b>3</b></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="win">
+        <div class="win-h"><span class="sq"></span><h2>Perimeter</h2><span class="sub">12 assets</span>
+          <div class="end"><button class="xb" aria-label="Collapse"><svg class="icon"><use href="#i-x"/></svg></button></div></div>
+        <div class="scope-b">
+          <div class="scope" id="scope" aria-hidden="true">
+            <svg viewBox="0 0 200 200">
+              <g fill="none" stroke="#222226" stroke-width="1"><circle cx="100" cy="100" r="99"/><circle cx="100" cy="100" r="66"/><circle cx="100" cy="100" r="33"/></g>
+              <g stroke="#303036" stroke-width="1"><path d="M100 0v8M100 192v8M0 100h8M192 100h8"/></g>
+              <rect x="98" y="98" width="4" height="4" fill="#ff6a1a"/>
+            </svg>
+            <div class="sweep"></div>
+          </div>
+        </div>
+        <div class="win-f"><button class="btn">‹ PREV</button><span>ALL SECTORS</span><button class="btn">NEXT ›</button></div>
+      </section>
+    </div>
+
+    <main id="groups"></main>
+  </div>
+
+  <aside class="col side">
+    <section class="win">
+      <div class="win-h"><span class="sq"></span><h2>Station</h2><span class="sub">pve-alpha · up 41d</span>
+        <div class="end"><span class="nb">S1</span></div></div>
+      <div style="padding:6px 0" id="meters"></div>
+      <div class="net">
+        <div class="net-h"><span>NET: eno1</span><span><span style="color:var(--text)">↓ 84.2</span> ↑ 12.7 Mb/s</span></div>
+        <svg viewBox="0 0 300 40" preserveAspectRatio="none" id="net"></svg>
+      </div>
+      <div class="sweepbar">
+        <span class="chev"><svg class="icon"><use href="#i-radar"/></svg></span>
+        <div><div class="k">Next sweep: <b>running</b></div><div class="stripe run" style="margin-top:5px"><span></span></div></div>
+        <span class="t" id="sweep-t">00:30</span>
+      </div>
+    </section>
+
+    <section class="win">
+      <div class="win-h"><span class="sq"></span><h2>Activity</h2><span class="sub">run.log</span>
+        <div class="end"><button class="xb" aria-label="Collapse"><svg class="icon"><use href="#i-x"/></svg></button></div></div>
+      <div class="term" id="term"></div>
+      <div class="win-f"><span>// activity.log</span><span>5 items</span></div>
+    </section>
+
+    <section class="win">
+      <div class="win-h"><span class="sq"></span><h2>Bookmarks</h2><span class="sub">3 items</span></div>
+      <ul class="files">
+        <li><a href="#"><svg class="icon"><use href="#i-git"/></svg>Gitea<span>git.lab</span><i></i></a></li>
+        <li><a href="#"><svg class="icon"><use href="#i-book"/></svg>Lab runbook<span>wiki.lab</span><i></i></a></li>
+        <li><a href="#"><svg class="icon"><use href="#i-folder"/></svg>Router<span>192.168.1.1</span><i></i></a></li>
+      </ul>
+    </section>
+  </aside>
+</div>
+
+<footer class="dock">
+  <span><kbd>/</kbd> find</span><span><kbd>1</kbd>–<kbd>9</kbd> open</span><span class="hide-s"><kbd>e</kbd> edit config</span>
+  <span class="hide-s"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg>keys stay on the server</span>
+  <span class="r tag">CONCEPT v2 · SAMPLE DATA</span>
+</footer>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const svg = (id, cls='icon') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
+
+const groups = [
+  ['Infrastructure', [
+    ['Proxmox VE','server','pve-alpha.lab',18,[['Nodes','3/3'],['Guests','14 VM · 9 LXC']]],
+    ['TrueNAS','drive','vault.lab',22,[['Pool','61% used'],['Disks','8 healthy']]],
+    ['Portainer','box','pve-alpha.lab:9443',11,[['Running','41'],['Stopped','2']]],
+    ['Pi-hole','shield','dns.lab',6,[['Queries','41.2k'],['Blocked','18.4%']]],
+  ]],
+  ['Media', [
+    ['Jellyfin','film','media.lab:8096',812,[['Streams','2'],['Library','1,284 movies']],'warn'],
+    ['Sonarr','tv','media.lab:8989',null,[['Last seen','14:02:11'],['Checks failed','3 of 3']],'down'],
+    ['Immich','image','photos.lab',41,[['Photos','48.1k'],['Jobs','idle']]],
+  ]],
+  ['Home & data', [
+    ['Home Assistant','house','ha.lab:8123',34,[['Entities','412'],['Automations','37']]],
+    ['Uptime Kuma','activity','kuma.lab:3001',15,[['Monitors','26'],['Down','1']]],
+    ['Nextcloud','cloud','cloud.lab',58,[['Users','4'],['Used','1.2 TB']]],
+    ['Vaultwarden','key','keys.lab',9,[['Vault','sealed'],['Users','4']]],
+    ['Grafana','chart','graf.lab:3000',27,[['Dashboards','18'],['Alerts','0']]],
+  ]],
+];
+
+function spark(state){
+  const N = 40; let d = '', base = 12 + rnd()*4;
+  for (let i = 0; i < N; i++){
+    let y = base + (rnd()-.5)*5;
+    if (state === 'warn' && i > 30) y = 4 + rnd()*3;
+    if (state === 'down' && i > 34) y = 21;
+    d += (i ? 'L' : 'M') + (i/(N-1)*200).toFixed(1) + ' ' + y.toFixed(1);
+  }
+  return `<svg class="spark" viewBox="0 0 200 22" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+}
+const row = (k, v, cls='') => `<div class="row"><span class="chev">${svg('chev')}</span><span class="k">${k}:</span><span class="v ${cls}">${v}</span></div>`;
+
+let n = 0;
+document.getElementById('groups').innerHTML = groups.map(([g, items], gi) => `
+  <section class="group" data-group>
+    <div class="group-h"><span class="gt">OPS</span>${svg('chev')}<b>${g}</b><span class="n">${items.length} ASSETS</span></div>
+    <div class="assets">
+      ${items.map(([name, ic, host, ms, stats, st]) => { n++;
+        const status = st === 'down' ? 'LOST' : st === 'warn' ? 'SLOW' : 'ONLINE';
+        return `<a class="win asset ${st||''}" href="#" data-k="${(name+' '+host+' '+g).toLowerCase()}" style="animation-delay:${n*30}ms">
+          <div class="win-h"><span class="sq"></span>${svg(ic,'icon ic')}<h3>${name}</h3><span class="sub">${host}</span><div class="end"><span class="nb">${String(n).padStart(2,'0')}</span></div></div>
+          <div class="rows">
+            ${row('Status', status, 'st')}
+            ${row('Latency', ms === null ? 'no answer' : ms + ' ms', 'st')}
+            ${stats.map(([k, v]) => row(k, v, 'dim')).join('')}
+          </div>
+          ${spark(st)}
+          ${st === 'down' ? '<div class="acts"><span class="btn">[ RETRY ]</span><span class="btn">[ LOGS ]</span><span class="btn">[ MUTE ]</span></div>' : ''}
+        </a>`; }).join('')}
+    </div>
+  </section>`).join('');
+
+/* scope dots */
+const scope = document.getElementById('scope');
+groups.flatMap(([, it]) => it).forEach((a, i) => {
+  const ang = (i * 137.5) % 360, r = [0.25, 0.45, 0.62, 0.8][i % 4];
+  const rad = (ang - 90) * Math.PI / 180;
+  const x = 50 + Math.cos(rad) * r * 50, y = 50 + Math.sin(rad) * r * 50;
+  const d = document.createElement('span');
+  d.className = 'dot ' + (a[5] === 'warn' ? 'or' : a[5] === 'down' ? 'red' : '');
+  d.style.left = x + '%'; d.style.top = y + '%';
+  scope.appendChild(d);
+  if (a[5]) {
+    const l = document.createElement('span');
+    l.className = 'dot-l'; l.textContent = a[0].toLowerCase();
+    l.style.left = x + '%'; l.style.top = y + '%';
+    l.style.color = a[5] === 'down' ? 'var(--red)' : 'var(--or)';
+    scope.appendChild(l);
+  }
+});
+
+/* station meters with striped bars */
+const meters = [['cpu','CPU',23,'%'],['layers','RAM',61,'%'],['drive','Disk',74,'%',true],['thermo','Temp',52,'°C']];
+document.getElementById('meters').innerHTML = meters.map(([ic, k, v, u, hot]) =>
+  `<div class="meter"><span class="chev">${svg(ic)}</span><span class="k caps" style="font:600 12px var(--ui);letter-spacing:.1em;color:var(--dim)">${k}:</span>
+   <div class="stripe ${hot?'or':''}"><span data-w="${u==='°C' ? v/90*100 : v}"></span></div><span class="v">${v}${u}</span></div>`).join('');
+setTimeout(() => document.querySelectorAll('.stripe:not(.run) span').forEach(s => s.style.width = s.dataset.w + '%'), 120);
+
+/* network */
+(function(){
+  const N = 60, a = [], b = [];
+  for (let i = 0; i < N; i++){ a.push(20 + 9*Math.sin(i/6) + rnd()*7); b.push(7 + 3*Math.sin(i/4) + rnd()*3); }
+  const p = arr => arr.map((v, i) => (i ? 'L' : 'M') + (i/(N-1)*300).toFixed(1) + ' ' + (40 - v).toFixed(1)).join('');
+  document.getElementById('net').innerHTML =
+    `<path d="${p(a)}" fill="none" stroke="#e9e9ea" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+     <path d="${p(b)}" fill="none" stroke="#5b5b61" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+})();
+
+/* activity terminal */
+document.getElementById('term').innerHTML = [
+  `<span class="p">&gt;</span> <span class="c">tail</span> run.log`,
+  `<span class="g">14:06</span> sonarr    <span class="r">LOST</span>   no answer :8989`,
+  `<span class="g">14:05</span> jellyfin  <span class="o">SLOW</span>   41 → 812 ms`,
+  `<span class="g">13:58</span> immich    <span class="c">BACK</span>   after 38 s`,
+  `<span class="g">13:40</span> docker    <span class="c">FOUND</span>  paperless`,
+  `<span class="g">12:12</span> config    <span class="c">SAVED</span>  by admin`,
+  `<span class="p">&gt;</span> <span class="cur"></span>`,
+].map(l => `<div class="line">${l}</div>`).join('');
+
+/* headline, typed once */
+const parts = [['', 'Two assets need '], ['em', 'a look.'], ['', ' Rest is quiet.']];
+const total = parts.reduce((s, [, t]) => s + t.length, 0);
+const h = document.getElementById('headline');
+function draw(k){
+  let left = k, out = '';
+  for (const [tag, t] of parts){ const s = t.slice(0, Math.max(0, left)); left -= t.length; if (s) out += tag ? `<${tag}>${s}</${tag}>` : s; }
+  h.innerHTML = out + '<span class="caret"></span>';
+}
+if (reduce) draw(total); else { let k = 0; const step = () => { draw(k); if (k++ < total) setTimeout(step, 30 + Math.random()*36); }; setTimeout(step, 300); }
+
+/* clock and sweep countdown */
+let left = 30;
+function tick(){
+  const d = new Date();
+  document.getElementById('clk').textContent = d.toLocaleTimeString([], {hour12:false});
+  document.getElementById('date').textContent = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+  left = left <= 1 ? 30 : left - 1;
+  document.getElementById('sweep-t').textContent = '00:' + String(left).padStart(2,'0');
+}
+tick(); setInterval(tick, 1000);
+
+/* search and keys */
+const q = document.getElementById('q');
+q.addEventListener('input', () => {
+  const v = q.value.trim().toLowerCase();
+  document.querySelectorAll('.asset').forEach(t => t.classList.toggle('hidden', !!v && !t.dataset.k.includes(v)));
+  document.querySelectorAll('[data-group]').forEach(g => g.classList.toggle('hidden', !g.querySelector('.asset:not(.hidden)')));
+});
+addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); }
+  else if (e.key === 'Escape'){ q.value = ''; q.dispatchEvent(new Event('input')); q.blur(); }
+  else if (/^[1-9]$/.test(e.key) && document.activeElement !== q){ document.querySelectorAll('.asset:not(.hidden)')[+e.key-1]?.focus(); }
+});
+</script>
+</body>
+</html>

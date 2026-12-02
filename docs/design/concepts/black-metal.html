@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Safehouse black metal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000000; --s1:#121212; --s2:#181818;
+  --line:#222222; --line2:#333333;
+  --text:#c1c1c1; --muted:#999999; --dim:#666666;
+  --or:#e78a53; --or-soft:rgba(231,138,83,.12); --or-line:rgba(231,138,83,.45);
+  --red:#d63a3a; --red-soft:rgba(214,58,58,.1);
+  --ok:#5f8787; --peach:#fbcb97;
+  --sans:"Geist",system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg); color:var(--text); font:14px/1.5 var(--sans); min-height:100vh; overflow-x:hidden; -webkit-font-smoothing:antialiased}
+.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wrap{max-width:1320px; margin:0 auto; padding:28px 32px 48px}
+.cap{font:500 10.5px/1 var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim)}
+.tagn{display:inline-grid; place-items:center; min-width:22px; height:18px; padding:0 5px; background:var(--or); color:#000000; font:600 10.5px/1 var(--mono)}
+
+/* ---------- header ---------- */
+header{display:flex; align-items:center; gap:24px; padding-bottom:22px; border-bottom:1px solid var(--line)}
+.brand{display:flex; align-items:center; gap:12px}
+.brand svg{width:26px; height:26px; color:var(--or)}
+.brand b{font:600 14px var(--sans); letter-spacing:.32em}
+.search{flex:1; max-width:440px; margin:0 auto; position:relative}
+.search input{width:100%; background:transparent; border:0; border-bottom:1px solid var(--line2); color:var(--text);
+  font:14px var(--sans); padding:8px 36px 8px 28px; outline:none; transition:border-color .2s}
+.search input::placeholder{color:var(--dim)}
+.search input:focus{border-color:var(--or)}
+.search .icon{position:absolute; left:0; top:50%; transform:translateY(-50%); width:16px; height:16px; color:var(--dim)}
+.search kbd{position:absolute; right:0; top:50%; transform:translateY(-50%)}
+kbd{font:500 11px var(--mono); color:var(--muted); border:1px solid var(--line2); padding:1px 6px}
+.hclock{display:flex; align-items:center; gap:20px; font:400 13px var(--mono); color:var(--muted)}
+.hclock b{color:var(--text); font-weight:500}
+.live{display:flex; align-items:center; gap:8px}
+.live i{width:6px; height:6px; background:var(--or); border-radius:50%; animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.25}}
+
+/* ---------- hero ---------- */
+.hero{display:grid; grid-template-columns:1fr 260px; gap:48px; align-items:center; padding:44px 0 40px; border-bottom:1px solid var(--line)}
+.hero h1{margin:14px 0 18px; font:300 44px/1.08 var(--sans); letter-spacing:-.02em; min-height:2.2em}
+.hero h1 em{font-style:normal; color:var(--or)}
+.caret{display:inline-block; width:2px; height:.9em; background:var(--or); margin-left:4px; vertical-align:-.08em; animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.kpis{display:flex; gap:40px; flex-wrap:wrap}
+.kpi .n{font:400 26px/1 var(--mono); letter-spacing:-.02em; color:var(--peach)}
+.kpi .n small{font-size:13px; color:var(--dim); margin-left:2px}
+.kpi .l{margin-top:8px}
+
+/* the scope: one quiet signature element */
+.scope{position:relative; width:260px; aspect-ratio:1}
+.scope svg{position:absolute; inset:0; width:100%; height:100%}
+.sweep{position:absolute; inset:0; border-radius:50%;
+  background:conic-gradient(from 0deg, transparent 0 300deg, rgba(231,138,83,.10) 340deg, rgba(231,138,83,.28) 359.5deg, transparent 360deg);
+  animation:spin 6s linear infinite}
+.sweep::after{content:""; position:absolute; left:50%; top:0; width:1px; height:50%; background:linear-gradient(var(--or), transparent); transform-origin:bottom}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dot{position:absolute; width:5px; height:5px; margin:-2.5px 0 0 -2.5px; border-radius:50%; background:var(--ok); opacity:.45}
+.dot.or{background:var(--or); opacity:1; box-shadow:0 0 0 3px var(--or-soft)}
+.dot.red{background:var(--red); opacity:1; animation:breathe 1.2s ease-in-out infinite}
+.dot.red::after{content:""; position:absolute; inset:-5px; border:1px solid var(--red); border-radius:50%; animation:ring 1.8s ease-out infinite}
+@keyframes ring{from{transform:scale(.3); opacity:1} to{transform:scale(2.4); opacity:0}}
+.dot-l{position:absolute; transform:translate(9px,-50%); font:500 10px var(--mono); white-space:nowrap}
+
+/* ---------- body layout ---------- */
+.body{display:grid; grid-template-columns:1fr 300px; gap:48px; padding-top:34px}
+.group{margin-bottom:34px}
+.group-h{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.group-h .cap{color:var(--muted)}
+.group-h::after{content:""; flex:1; height:1px; background:var(--line)}
+.group-h .cnt{order:2; color:var(--dim)}
+.tiles{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); padding:0 1px 1px 0}
+.tiles .tile{border:1px solid var(--line); margin:0 -1px -1px 0}
+
+/* ---------- tile ---------- */
+.tile{position:relative; display:flex; flex-direction:column; gap:10px; padding:16px 16px 12px; background:var(--bg);
+  color:inherit; text-decoration:none; outline:none; transition:background .25s;
+  opacity:0; animation:in .45s ease-out forwards}
+@keyframes in{from{opacity:0} to{opacity:1}}
+.tile:hover,.tile:focus-visible{background:var(--s1)}
+/* corner ticks appear on hover, like a lock-on */
+.tile::before,.tile::after{content:""; position:absolute; width:8px; height:8px; border:solid var(--or); opacity:0; transition:opacity .2s, transform .25s}
+.tile::before{left:-1px; top:-1px; border-width:1px 0 0 1px; transform:translate(4px,4px)}
+.tile::after{right:-1px; bottom:-1px; border-width:0 1px 1px 0; transform:translate(-4px,-4px)}
+.tile:hover::before,.tile:hover::after,.tile:focus-visible::before,.tile:focus-visible::after{opacity:1; transform:none}
+.t-top{display:flex; align-items:center; gap:10px}
+.t-top .icon{color:var(--muted); transition:color .2s}
+.tile:hover .t-top .icon{color:var(--or)}
+.t-top h3{margin:0; font:500 15px/1.2 var(--sans); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.t-top .idx{margin-left:auto; font:500 10.5px var(--mono); color:var(--dim)}
+.t-meta{display:flex; justify-content:space-between; font:400 12px var(--mono); color:var(--dim)}
+.t-meta .ms{color:var(--muted)}
+.t-stat{font:400 12px var(--mono); color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.spark{width:100%; height:22px; display:block}
+.spark path{fill:none; stroke:var(--line2); stroke-width:1.2; vector-effect:non-scaling-stroke; transition:stroke .25s}
+.tile:hover .spark path{stroke:var(--muted)}
+.state{display:flex; align-items:center; gap:7px; font:500 10.5px var(--mono); letter-spacing:.12em; text-transform:uppercase; color:var(--dim)}
+.state i{width:6px; height:6px; border-radius:50%; background:var(--ok); opacity:.7}
+/* attention states: only these get colour */
+.tile.warn .state, .tile.warn .t-meta .ms{color:var(--or)}
+.tile.warn .state i{background:var(--or); opacity:1; animation:breathe 2s ease-in-out infinite}
+.tile.warn .spark path{stroke:var(--or-line)}
+.tile.warn{box-shadow:inset 2px 0 0 var(--or)}
+.tile.down{background:linear-gradient(90deg, var(--red-soft), transparent 70%); box-shadow:inset 2px 0 0 var(--red)}
+.tile.down .state, .tile.down .t-meta .ms{color:var(--red)}
+.tile.down .state i{background:var(--red); opacity:1; animation:breathe 1s ease-in-out infinite}
+.tile.down .spark path{stroke:rgba(214,58,58,.5)}
+.hidden{display:none}
+
+/* ---------- side ---------- */
+aside{display:flex; flex-direction:column; gap:34px}
+.frame{position:relative; border:1px solid var(--line); padding:18px}
+.frame > .cap.pin{position:absolute; top:-6px; left:14px; background:var(--bg); padding:0 6px; color:var(--muted)}
+.frame > .cap.pin-r{position:absolute; top:-6px; right:14px; background:var(--bg); padding:0 6px}
+.m{display:grid; grid-template-columns:44px 1fr 52px; align-items:center; gap:12px; margin:6px 0 14px}
+.m .cap{color:var(--muted)}
+.m .v{font:400 13px var(--mono); text-align:right}
+.bar{height:2px; background:var(--line2); position:relative}
+.bar span{position:absolute; left:0; top:0; bottom:0; background:var(--text); transition:width 1.2s cubic-bezier(.2,.7,.2,1)}
+.bar.or span{background:var(--or)}
+.net{margin-top:18px; padding-top:14px; border-top:1px solid var(--line)}
+.net-h{display:flex; justify-content:space-between; font:400 12px var(--mono); color:var(--muted); margin-bottom:8px}
+.net svg{width:100%; height:44px; display:block}
+.log{list-style:none; margin:0; padding:0; font:400 12px/1.5 var(--mono)}
+.log li{display:grid; grid-template-columns:58px 1fr; gap:10px; padding:7px 0; border-bottom:1px solid var(--line); color:var(--muted)}
+.log li:last-child{border-bottom:0}
+.log time{color:var(--dim)}
+.log b{font-weight:500; color:var(--text)}
+.log .o{color:var(--or)} .log .r{color:var(--red)}
+.drops{display:flex; flex-direction:column}
+.drops a{display:flex; align-items:center; gap:10px; padding:8px 0; color:var(--muted); text-decoration:none; font-size:13.5px; border-bottom:1px solid var(--line); transition:color .2s}
+.drops a:last-child{border-bottom:0}
+.drops a .icon{width:15px; height:15px; color:var(--dim)}
+.drops a span{margin-left:auto; font:400 11px var(--mono); color:var(--dim)}
+.drops a:hover{color:var(--text)} .drops a:hover .icon{color:var(--or)}
+
+footer{margin-top:16px; padding-top:18px; border-top:1px solid var(--line); display:flex; flex-wrap:wrap; gap:22px; font:400 11.5px var(--mono); color:var(--dim)}
+footer span{display:flex; align-items:center; gap:7px}
+.concept{position:fixed; right:16px; bottom:16px; font:500 10px var(--mono); letter-spacing:.14em; color:var(--or); border:1px solid var(--or-line); padding:5px 9px; background:var(--bg)}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){ .body{grid-template-columns:1fr} aside{display:grid; grid-template-columns:1fr 1fr; gap:28px} }
+@media (max-width:720px){
+  .wrap{padding:18px 16px 40px}
+  header{flex-wrap:wrap; gap:14px}
+  .search{order:3; flex-basis:100%; max-width:none}
+  .hclock .t{display:none}
+  .hero{grid-template-columns:1fr; gap:28px; padding:28px 0}
+  .hero h1{font-size:32px}
+  .scope{width:200px; justify-self:center}
+  .kpis{gap:26px}
+  aside{grid-template-columns:1fr}
+  .tiles{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation:none !important; transition:none !important}
+  .tile{opacity:1}
+  .sweep{background:conic-gradient(from 300deg, transparent 0, rgba(231,138,83,.14) 60deg, transparent 60.5deg)}
+}
+</style>
+</head>
+<body>
+
+<!-- Icons: Lucide (ISC licence) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></symbol>
+  <symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-git" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M6 9v12"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7"/></symbol>
+  <!-- original mark: a keyhole in an open ring -->
+  <symbol id="i-mark" viewBox="0 0 28 28"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header>
+    <div class="brand"><svg><use href="#i-mark"/></svg><b>SAFEHOUSE</b></div>
+    <label class="search">
+      <svg class="icon"><use href="#i-search"/></svg>
+      <input id="q" type="search" placeholder="Search or jump to an asset" autocomplete="off" aria-label="Search assets">
+      <kbd>/</kbd>
+    </label>
+    <div class="hclock">
+      <span class="live"><i></i>LIVE</span>
+      <span class="t"><b id="clk">--:--:--</b> <span id="tz"></span></span>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="cap"><span class="tagn">00</span>&nbsp;&nbsp;Situation · <span id="date"></span></div>
+      <h1 id="headline" aria-live="polite"></h1>
+      <div class="kpis">
+        <div class="kpi"><div class="n">10<small>/12</small></div><div class="l cap">Assets online</div></div>
+        <div class="kpi"><div class="n">99.94<small>%</small></div><div class="l cap">Uptime · 7d</div></div>
+        <div class="kpi"><div class="n">24<small>ms</small></div><div class="l cap">Median response</div></div>
+        <div class="kpi"><div class="n">3</div><div class="l cap">Stations</div></div>
+      </div>
+    </div>
+    <div class="scope" id="scope" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <g fill="none" stroke="#222222" stroke-width="1">
+          <circle cx="100" cy="100" r="99"/><circle cx="100" cy="100" r="66"/><circle cx="100" cy="100" r="33"/>
+        </g>
+        <g stroke="#333333" stroke-width="1">
+          <path d="M100 0v8M100 192v8M0 100h8M192 100h8"/>
+        </g>
+        <circle cx="100" cy="100" r="2" fill="#e78a53"/>
+      </svg>
+      <div class="sweep"></div>
+    </div>
+  </section>
+
+  <div class="body">
+    <main id="groups"></main>
+
+    <aside>
+      <section class="frame">
+        <span class="cap pin"><span class="tagn">S1</span>&nbsp; pve-alpha</span>
+        <span class="cap pin-r">up 41d</span>
+        <div id="metrics"></div>
+        <div class="net">
+          <div class="net-h"><span>NET eno1</span><span><span style="color:var(--text)">↓ 84.2</span> &nbsp;↑ 12.7 Mb/s</span></div>
+          <svg viewBox="0 0 300 44" preserveAspectRatio="none" id="net"></svg>
+        </div>
+      </section>
+
+      <section class="frame">
+        <span class="cap pin">Activity</span>
+        <ul class="log">
+          <li><time>14:06</time><span><b>sonarr</b> <span class="r">lost</span> · no answer on :8989</span></li>
+          <li><time>14:05</time><span><b>jellyfin</b> <span class="o">slow</span> · 41 → 812 ms</span></li>
+          <li><time>13:58</time><span><b>immich</b> back after 38 s</span></li>
+          <li><time>13:40</time><span>found container <b>paperless</b></span></li>
+          <li><time>12:12</time><span>config saved by admin</span></li>
+        </ul>
+      </section>
+
+      <section class="frame">
+        <span class="cap pin">Bookmarks</span>
+        <nav class="drops">
+          <a href="#"><svg class="icon"><use href="#i-git"/></svg>Gitea<span>git.lab</span></a>
+          <a href="#"><svg class="icon"><use href="#i-book"/></svg>Lab runbook<span>wiki.lab</span></a>
+          <a href="#"><svg class="icon"><use href="#i-globe"/></svg>Router<span>192.168.1.1</span></a>
+        </nav>
+      </section>
+    </aside>
+  </div>
+
+  <footer>
+    <span><kbd>/</kbd> search</span><span><kbd>1</kbd>–<kbd>9</kbd> open</span><span><kbd>e</kbd> edit config</span>
+    <span style="margin-left:auto"><svg class="icon" style="width:13px;height:13px"><use href="#i-lock"/></svg>signed in as admin · keys stay on the server</span>
+  </footer>
+</div>
+<div class="concept">BLACK METAL · SAMPLE DATA</div>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const groups = [
+  ['Infrastructure', [
+    ['Proxmox VE','server','pve-alpha.lab',18,'3 nodes · 14 VMs · 9 LXC'],
+    ['TrueNAS','drive','vault.lab',22,'pool 61% · 8 disks healthy'],
+    ['Portainer','box','pve-alpha.lab:9443',11,'41 running · 2 stopped'],
+    ['Pi-hole','shield','dns.lab',6,'41.2k queries · 18.4% blocked'],
+  ]],
+  ['Media', [
+    ['Jellyfin','film','media.lab:8096',812,'2 streams · 1,284 movies','warn'],
+    ['Sonarr','tv','media.lab:8989',null,'no answer for 4m 12s','down'],
+    ['Immich','image','photos.lab',41,'48.1k photos · 2,904 videos'],
+  ]],
+  ['Home & data', [
+    ['Home Assistant','house','ha.lab:8123',34,'412 entities · 37 automations'],
+    ['Uptime Kuma','activity','kuma.lab:3001',15,'26 monitors · 1 down'],
+    ['Nextcloud','cloud','cloud.lab',58,'4 users · 1.2 TB'],
+    ['Vaultwarden','key','keys.lab',9,'sealed · 4 users'],
+    ['Grafana','chart','graf.lab:3000',27,'18 dashboards · 0 alerts'],
+  ]],
+];
+
+function spark(state){
+  const N = 40; let d = '', base = 12 + rnd()*4;
+  for (let i = 0; i < N; i++){
+    let y = base + (rnd()-.5)*5;
+    if (state === 'warn' && i > 30) y = 4 + rnd()*3;
+    if (state === 'down' && i > 34) y = 21;
+    d += (i ? 'L' : 'M') + (i/(N-1)*200).toFixed(1) + ' ' + y.toFixed(1);
+  }
+  return `<svg class="spark" viewBox="0 0 200 22" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+}
+
+let n = 0;
+document.getElementById('groups').innerHTML = groups.map(([g, items], gi) => `
+  <section class="group" data-group>
+    <div class="group-h"><span class="tagn">${String(gi+1).padStart(2,'0')}</span><span class="cap">${g}</span><span class="cap cnt">${items.length}</span></div>
+    <div class="tiles">
+      ${items.map(([name, ic, host, ms, stat, st]) => { n++;
+        const label = st === 'down' ? 'Lost' : st === 'warn' ? 'Slow' : 'Online';
+        return `<a class="tile ${st||''}" href="#" data-k="${(name+' '+host+' '+g).toLowerCase()}" style="animation-delay:${n*35}ms">
+          <div class="t-top"><svg class="icon"><use href="#i-${ic}"/></svg><h3>${name}</h3><span class="idx">${String(n).padStart(2,'0')}</span></div>
+          <div class="t-meta"><span>${host}</span><span class="ms">${ms === null ? '—' : ms + ' ms'}</span></div>
+          <div class="t-stat">${stat}</div>
+          ${spark(st)}
+          <div class="state"><i></i>${label}</div>
+        </a>`; }).join('')}
+    </div>
+  </section>`).join('');
+
+/* scope dots: only problems get colour and a label */
+const scope = document.getElementById('scope');
+groups.flatMap(([, it]) => it).forEach((a, i) => {
+  const ang = (i * 137.5) % 360, r = [0.25, 0.45, 0.62, 0.8][i % 4];
+  const rad = (ang - 90) * Math.PI / 180;
+  const x = 50 + Math.cos(rad) * r * 50, y = 50 + Math.sin(rad) * r * 50;
+  const d = document.createElement('span');
+  d.className = 'dot ' + (a[5] === 'warn' ? 'or' : a[5] === 'down' ? 'red' : '');
+  d.style.left = x + '%'; d.style.top = y + '%';
+  scope.appendChild(d);
+  if (a[5]) {
+    const l = document.createElement('span');
+    l.className = 'dot-l'; l.textContent = a[0].toLowerCase();
+    l.style.left = x + '%'; l.style.top = y + '%';
+    l.style.color = a[5] === 'down' ? 'var(--red)' : 'var(--or)';
+    scope.appendChild(l);
+  }
+});
+
+/* machine metrics */
+const metrics = [['CPU',23,'%'],['RAM',61,'%'],['Disk',74,'%',true],['Temp',52,'°C']];
+document.getElementById('metrics').innerHTML = metrics.map(([k, v, u, hot]) =>
+  `<div class="m"><span class="cap">${k}</span><div class="bar ${hot?'or':''}"><span style="width:0" data-w="${u==='°C'? v/90*100 : v}"></span></div><span class="v">${v}${u}</span></div>`).join('');
+requestAnimationFrame(() => setTimeout(() => document.querySelectorAll('.bar span').forEach(s => s.style.width = s.dataset.w + '%'), 80));
+
+/* network line */
+(function(){
+  const N = 60, a = [], b = [];
+  for (let i = 0; i < N; i++){ a.push(22 + 10*Math.sin(i/6) + rnd()*8); b.push(8 + 3*Math.sin(i/4) + rnd()*3); }
+  const p = arr => arr.map((v, i) => (i ? 'L' : 'M') + (i/(N-1)*300).toFixed(1) + ' ' + (44 - v).toFixed(1)).join('');
+  document.getElementById('net').innerHTML =
+    `<path d="${p(a)}" fill="none" stroke="#c1c1c1" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+     <path d="${p(b)}" fill="none" stroke="#666666" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+})();
+
+/* headline, typed once */
+const parts = [['', 'Two assets need '], ['em', 'a look'], ['', '. Everything else is quiet.']];
+const total = parts.reduce((s, [, t]) => s + t.length, 0);
+const h = document.getElementById('headline');
+function draw(k){
+  let left = k, out = '';
+  for (const [tag, t] of parts){ const s = t.slice(0, Math.max(0, left)); left -= t.length; if (s) out += tag ? `<${tag}>${s}</${tag}>` : s; }
+  h.innerHTML = out + '<span class="caret"></span>';
+}
+if (reduce) draw(total); else { let k = 0; const step = () => { draw(k); if (k++ < total) setTimeout(step, 28 + Math.random()*36); }; setTimeout(step, 350); }
+
+/* clock */
+function tick(){
+  const d = new Date();
+  document.getElementById('clk').textContent = d.toLocaleTimeString([], {hour12:false});
+  document.getElementById('tz').textContent = 'UTC ' + d.toISOString().slice(11,16);
+  document.getElementById('date').textContent = d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'});
+}
+tick(); setInterval(tick, 1000);
+
+/* search and keys */
+const q = document.getElementById('q');
+q.addEventListener('input', () => {
+  const v = q.value.trim().toLowerCase();
+  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('hidden', !!v && !t.dataset.k.includes(v)));
+  document.querySelectorAll('[data-group]').forEach(g => g.classList.toggle('hidden', !g.querySelector('.tile:not(.hidden)')));
+});
+addEventListener('keydown', e => {
+  if (e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); }
+  else if (e.key === 'Escape'){ q.value = ''; q.dispatchEvent(new Event('input')); q.blur(); }
+  else if (/^[1-9]$/.test(e.key) && document.activeElement !== q){ document.querySelectorAll('.tile:not(.hidden)')[+e.key-1]?.focus(); }
+});
+</script>
+</body>
+</html>
