@@ -218,6 +218,29 @@ if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
   ok "services with check: false are not checked"
 fi
 
+# --- the host panel -----------------------------------------------------------
+curl -s -o /dev/null -w '%{http_code}' "$BASE/api/host" | grep -q 401 || fail "host stats need a session"
+fetch /api/host
+expect 200 "host stats"
+if [ "${EXPECT_HOST:-}" = 1 ]; then
+  [ "$(echo "$BODY" | jq_py "d['available'] and d['memory']['total'] > 0 and d['cpu']['cores'] > 0 and len(d['disks']) >= 1")" = True ] \
+    || fail "host stats are read on Linux: $BODY"
+  for _ in $(seq 1 15); do
+    fetch /api/host
+    [ "$(echo "$BODY" | jq_py "d['cpu']['pct'] is not None")" = True ] && break
+    sleep 1
+  done
+  [ "$(echo "$BODY" | jq_py "d['cpu']['pct'] is not None and 0 <= d['cpu']['pct'] <= 100")" = True ] || fail "CPU use after two samples: $BODY"
+  [ "$(echo "$BODY" | jq_py "d['disks'][0]['error'] is None and d['disks'][0]['total'] > 0")" = True ] || fail "the data disk is read: $BODY"
+  if [ "${EXPECT_HOST_NET:-}" = 1 ]; then
+    [ "$(echo "$BODY" | jq_py "d['network']['host_view'] is True")" = True ] || fail "the host's network with /host/proc: $BODY"
+  fi
+  ok "host stats: CPU, memory, disk and network are read"
+else
+  [ "$(echo "$BODY" | jq_py "d['available'] or bool(d['reason'])")" = True ] || fail "host stats or a reason: $BODY"
+  ok "host stats answer, or say why there are none"
+fi
+
 # --- brute force (last: it locks this IP out for a while) --------------------
 codes=""
 for _ in 1 2 3 4 5 6 7; do

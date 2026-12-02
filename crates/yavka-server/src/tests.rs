@@ -45,7 +45,9 @@ async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().to_path_buf()));
     let checks = crate::checks::Engine::new(db.clone(), lab.clone()).unwrap();
-    let state = AppState::new(db, c, lab, checks, Some(CODE.into()));
+    let roots = crate::host::read::Roots { proc: dir.path().join("no-proc"), sys: dir.path().join("no-sys") };
+    let host = crate::host::Host::new(roots, dir.path().to_path_buf(), lab.clone());
+    let state = AppState::new(db, c, lab, checks, host, Some(CODE.into()));
     Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }
 
@@ -528,4 +530,16 @@ async fn the_app_is_never_served_stale() {
     assert_eq!(r.status, StatusCode::NOT_FOUND, "a missing build file is not answered with index.html");
     assert_eq!(r.headers["cache-control"], "no-cache");
     assert_eq!(h.get("/api/health", None).await.headers["cache-control"], "no-store", "the API keeps no-store");
+}
+
+#[tokio::test]
+async fn host_stats_need_a_session_and_explain_themselves() {
+    let h = harness().await;
+    let token = h.setup().await;
+    assert_eq!(h.get("/api/host", None).await.status, StatusCode::UNAUTHORIZED);
+    let r = h.get("/api/host", Some(&token)).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["available"], false, "the harness has no /proc");
+    assert!(r.json()["reason"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(r.json()["show"], true);
 }

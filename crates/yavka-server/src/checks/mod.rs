@@ -94,6 +94,8 @@ pub enum Live {
     Event(Event),
     /// The config changed: fetch the dashboard again.
     Dashboard(u64),
+    /// A new sample of the host's CPU, memory, disks and network.
+    Host(Box<crate::host::Stats>),
 }
 
 struct Entry {
@@ -138,7 +140,7 @@ impl Engine {
         self.tx.subscribe()
     }
 
-    fn send(&self, live: Live) {
+    pub fn send(&self, live: Live) {
         let _ = self.tx.send(live);
     }
 
@@ -219,9 +221,9 @@ impl Engine {
                 None => (
                     "Config reloaded".to_string(),
                     Some(format!(
-                        "{} services in {} groups",
-                        snap.dashboard.service_count(),
-                        snap.dashboard.groups.len()
+                        "{} in {}",
+                        plural(snap.dashboard.service_count(), "service"),
+                        plural(snap.dashboard.groups.len(), "group")
                     )),
                 ),
             };
@@ -476,6 +478,11 @@ impl Engine {
             tracing::debug!("pruned {} old checks and {} old events", a.rows_affected(), b.rows_affected());
         }
     }
+}
+
+/// "1 service", "3 services".
+fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
 }
 
 fn pending(id: &str, spec: &CheckSpec) -> Status {

@@ -22,12 +22,21 @@ services:
       #   - ./yavka:/config            (then yavka/config.yml is the file)
       # and run as your own user (see `id -u` and `id -g`):
       #   user: "1000:1000"
+      # The host panel reads CPU, memory, load and temperature as it is.
+      # For the host's network (not only the container's), mount its /proc
+      # read-only and set YAVKA_HOST_PROC below:
+      #   - /proc:/host/proc:ro
+      # More disks to show: mount each read-only, then list it under
+      # host.disks in config.yml (e.g. /host/disks/tank):
+      #   - /mnt/tank:/host/disks/tank:ro
     environment:
       TZ: Etc/UTC
       # Names besides IPs, localhost and .lan/.local/.home.arpa/.internal, e.g. behind a reverse proxy:
       # YAVKA_ALLOWED_HOSTS: yavka.example.com
       # Choose the first-run setup code instead of reading it from the log:
       # YAVKA_SETUP_CODE: change-me-1234
+      # With /proc:/host/proc:ro mounted above:
+      # YAVKA_HOST_PROC: /host/proc
     # Yavka needs no extra privileges.
     read_only: true
     cap_drop: [ALL]
