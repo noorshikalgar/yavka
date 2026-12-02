@@ -43,7 +43,7 @@ async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
     cfg(&mut c);
     let db = crate::db::open_memory().await;
     let dir = tempfile::tempdir().unwrap();
-    let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().join("yavka.yaml")));
+    let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().to_path_buf()));
     let state = AppState::new(db, c, lab, Some(CODE.into()));
     Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }

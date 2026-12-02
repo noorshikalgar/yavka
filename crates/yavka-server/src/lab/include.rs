@@ -1,4 +1,4 @@
-//! Splitting the config into several files: `include:` in yavka.yaml (or in
+//! Splitting the config into several files: `include:` in config.yml (or in
 //! an included file) names more files, by path or glob.
 //!
 //! ```yaml
@@ -95,8 +95,9 @@ fn visit(
     };
     let includes = def.include.iter().map(|i| (i.value.clone(), at(i))).collect::<Vec<_>>();
     if !stack.is_empty() && def.title.is_some() {
-        tree.warnings
-            .push(Problem::warning("Only yavka.yaml sets the title; this one is ignored.", None).in_file(&name));
+        tree.warnings.push(
+            Problem::warning("Only the main config file sets the title; this one is ignored.", None).in_file(&name),
+        );
     }
     tree.parts.push(Part { label: name.clone(), def });
 

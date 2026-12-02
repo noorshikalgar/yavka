@@ -1,4 +1,4 @@
-//! `yavka.yaml`: what is in your lab. Parsing, validation with line numbers,
+//! `config.yml`: what is in your lab. Parsing, validation with line numbers,
 //! splitting into several files (`include`), the starter file, the JSON
 //! Schema for editors, and hot reload (`store`).
 
@@ -13,8 +13,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_saphyr::{MessageFormatter, Spanned, UserMessageFormatter};
 
-pub const FILE_NAME: &str = "yavka.yaml";
-pub const SCHEMA_NAME: &str = "yavka.schema.json";
+pub const FILE_NAME: &str = "config.yml";
+/// Also accepted, for those who prefer the long extension.
+pub const ALT_FILE_NAME: &str = "config.yaml";
+pub const SCHEMA_NAME: &str = "config.schema.json";
 pub const STARTER: &str = include_str!("starter.yaml");
 /// Bigger than any real lab's config; keeps a bad file from eating memory.
 pub const MAX_FILE_BYTES: usize = 512 * 1024;
@@ -247,7 +249,7 @@ pub struct Load {
     pub patterns: Vec<String>,
 }
 
-/// Reads yavka.yaml and everything it includes, then checks it all.
+/// Reads the main config file and everything it includes, then checks it all.
 pub fn load(root: &Path) -> Load {
     let tree = include::read_tree(root);
     let (files, patterns) = (tree.files, tree.patterns);
@@ -401,7 +403,7 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
     let mut errors: Vec<Problem> = vec![];
     let mut warnings: Vec<Problem> = vec![];
 
-    // The title comes from the first file (yavka.yaml) only.
+    // The title comes from the first file (the main config file) only.
     let title = parts
         .first()
         .and_then(|p| p.def.title.as_deref())

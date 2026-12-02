@@ -1,5 +1,5 @@
 //! Settings that come from the environment. The lab itself (services,
-//! bookmarks) is configured in `yavka.yaml` from Phase 2 on.
+//! bookmarks) is configured in `config.yml` in the config folder.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -22,12 +22,15 @@ pub enum CookieSecure {
 pub struct Settings {
     /// Address to listen on. `YAVKA_BIND`, default `0.0.0.0:8470`.
     pub bind: SocketAddr,
-    /// Where Yavka keeps its config file and database. `YAVKA_DATA_DIR`, default `./data`.
+    /// Where Yavka keeps its database. `YAVKA_DATA_DIR`; `/data` in Docker,
+    /// otherwise `$XDG_DATA_HOME/yavka` (`~/.local/share/yavka`).
     pub data_dir: PathBuf,
     /// The built web app. `YAVKA_WEB_DIR`. When unset, only the API is served.
     pub web_dir: Option<PathBuf>,
-    /// The lab's config file. `YAVKA_CONFIG`, default `<data dir>/yavka.yaml`.
-    pub config_file: PathBuf,
+    /// The folder with `config.yml` (and any files it includes).
+    /// `YAVKA_CONFIG_DIR`; `/config` in Docker, otherwise
+    /// `$XDG_CONFIG_HOME/yavka` (`~/.config/yavka`).
+    pub config_dir: PathBuf,
     /// Extra host names Yavka answers to, besides IP addresses, `localhost`,
     /// single-word names and local-only domains. `YAVKA_ALLOWED_HOSTS`,
     /// comma-separated, `*.example.com` allowed, `*` turns the check off.
@@ -52,12 +55,12 @@ impl Settings {
             }
             None => SocketAddr::from(([0, 0, 0, 0], DEFAULT_PORT)),
         };
-        let data_dir = get("YAVKA_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data"));
+        let dir = |key: &str| get(key).filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let data_dir =
+            dir("YAVKA_DATA_DIR").unwrap_or_else(|| default_dir(&get, "XDG_DATA_HOME", ".local/share", "LOCALAPPDATA"));
         let web_dir = get("YAVKA_WEB_DIR").filter(|v| !v.trim().is_empty()).map(PathBuf::from);
-        let config_file = get("YAVKA_CONFIG")
-            .filter(|v| !v.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| data_dir.join(crate::lab::FILE_NAME));
+        let config_dir =
+            dir("YAVKA_CONFIG_DIR").unwrap_or_else(|| default_dir(&get, "XDG_CONFIG_HOME", ".config", "APPDATA"));
         let allowed_hosts = get("YAVKA_ALLOWED_HOSTS")
             .map(|v| v.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect())
             .unwrap_or_default();
@@ -73,8 +76,27 @@ impl Settings {
             Some("false" | "0" | "no") => CookieSecure::Never,
             Some(v) => anyhow::bail!("YAVKA_COOKIE_SECURE must be auto, true or false, got {v:?}"),
         };
-        Ok(Self { bind, data_dir, web_dir, config_file, allowed_hosts, setup_code, cookie_secure })
+        Ok(Self { bind, data_dir, web_dir, config_dir, allowed_hosts, setup_code, cookie_secure })
     }
+}
+
+/// The usual place for a program's files when it runs outside Docker:
+/// `$XDG_*_HOME/yavka`, else `~/<fallback>/yavka`, else (Windows)
+/// `%APPDATA%\yavka`, else `./yavka` next to where it was started.
+fn default_dir(get: &impl Fn(&str) -> Option<String>, xdg: &str, home_rel: &str, windows: &str) -> PathBuf {
+    let some = |k: &str| get(k).filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+    if let Some(p) = some(xdg) {
+        return p.join("yavka");
+    }
+    if cfg!(windows)
+        && let Some(p) = some(windows)
+    {
+        return p.join("yavka");
+    }
+    if let Some(home) = some("HOME") {
+        return home.join(home_rel).join("yavka");
+    }
+    PathBuf::from("yavka")
 }
 
 /// Setup codes ignore case, spaces and dashes, so `ab12-cd34` = `AB12CD34`.
@@ -96,9 +118,9 @@ mod tests {
     fn defaults() {
         let c = with(&[]).unwrap();
         assert_eq!(c.bind.port(), DEFAULT_PORT);
-        assert_eq!(c.data_dir, PathBuf::from("data"));
+        assert_eq!(c.data_dir, PathBuf::from("yavka"));
+        assert_eq!(c.config_dir, PathBuf::from("yavka"));
         assert!(c.web_dir.is_none());
-        assert_eq!(c.config_file, PathBuf::from("data").join("yavka.yaml"));
         assert!(c.allowed_hosts.is_empty());
         assert!(c.setup_code.is_none());
         assert_eq!(c.cookie_secure, CookieSecure::Auto);

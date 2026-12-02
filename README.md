@@ -30,6 +30,57 @@ A self-hosted homepage for your homelab, with the calm of a spy's operations con
    This stops whoever reaches the page first from taking over your lab. To choose the code yourself, set `YAVKA_SETUP_CODE`.
 3. Choose the admin's username and password. You are signed in.
 
+## Your lab: config.yml
+
+Everything on the dashboard comes from one file, `config.yml` (or `config.yaml`), in Yavka's config folder:
+
+| Running | Config folder |
+|---|---|
+| Docker | `/config` inside the container (a volume, or a folder of yours mounted there) |
+| Natively | `~/.config/yavka` (`$XDG_CONFIG_HOME/yavka`; `%APPDATA%\yavka` on Windows) |
+
+On first start Yavka writes a starter `config.yml` with commented examples, and `config.schema.json` next to it. With VS Code's YAML extension, that gives you completion and checks as you type. Yavka reloads a moment after you save; if something is wrong, the dashboard says which file and line, and keeps showing the last version that worked.
+
+```yaml
+title: My lab
+
+groups:
+  - name: Infrastructure
+    icon: server            # a Lucide icon name; left out, Yavka picks one
+    services:
+      - name: Proxmox VE
+        url: https://pve.lan:8006
+        description: Hypervisor
+      - name: Pi-hole
+        url: http://dns.lan/admin
+        tags: [dns, adblock]
+
+bookmarks:
+  - name: Router
+    url: http://192.168.1.1
+```
+
+### Split it into files
+
+As the lab grows, keep each part in its own file and include them. Paths and globs are relative to the file that includes them, and must stay inside the config folder. Groups with the same name in several files are merged.
+
+```yaml
+# config.yml
+title: My lab
+include:
+  - lab/infrastructure.yaml
+  - lab/media/*.yaml
+```
+
+```yaml
+# lab/media/jellyfin.yaml
+groups:
+  - name: Media
+    services:
+      - name: Jellyfin
+        url: http://media.lan:8096
+```
+
 ### Forgot the password?
 
 On the server, run:
@@ -81,7 +132,8 @@ Settings come from environment variables:
 | Variable | Default | Meaning |
 |---|---|---|
 | `YAVKA_BIND` | `0.0.0.0:8470` | Address and port to listen on |
-| `YAVKA_DATA_DIR` | `./data` (`/data` in Docker) | Config file and database |
+| `YAVKA_CONFIG_DIR` | `/config` in Docker, else `~/.config/yavka` | The folder with `config.yml` |
+| `YAVKA_DATA_DIR` | `/data` in Docker, else `~/.local/share/yavka` | The database |
 | `YAVKA_WEB_DIR` | unset (`/web` in Docker) | Built web app; when unset, only the API is served |
 | `YAVKA_ALLOWED_HOSTS` | unset | Extra host names, comma-separated; `*.example.com` allowed |
 | `YAVKA_SETUP_CODE` | made up and logged | First-run setup code, at least 8 letters or digits |

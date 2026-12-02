@@ -105,7 +105,7 @@ async fn serve() -> anyhow::Result<()> {
     } else {
         None
     };
-    let lab = std::sync::Arc::new(lab::store::LabStore::open(cfg.config_file.clone()));
+    let lab = std::sync::Arc::new(lab::store::LabStore::open(cfg.config_dir.clone()));
     lab.clone().watch(std::time::Duration::from_secs(2));
     let state = AppState::new(db, cfg.clone(), lab, setup_code);
 

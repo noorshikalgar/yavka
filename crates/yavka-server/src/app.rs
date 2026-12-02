@@ -59,13 +59,14 @@ fn header(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<Hea
     SetResponseHeaderLayer::if_not_present(HeaderName::from_static(name), HeaderValue::from_static(value))
 }
 
-/// Everything the dashboard shows from yavka.yaml, and the file's state.
+/// Everything the dashboard shows from the config, and the config's state.
 /// Problems are for admins: they can fix the file.
 async fn dashboard(axum::extract::State(st): axum::extract::State<AppState>, user: CurrentUser) -> impl IntoResponse {
     let s = st.lab.snapshot();
     let config = if user.is_admin {
         json!({
             "file": st.lab.path().display().to_string(),
+            "files": s.files,
             "loaded_at": s.loaded_at,
             "errors": s.errors,
             "warnings": s.warnings,

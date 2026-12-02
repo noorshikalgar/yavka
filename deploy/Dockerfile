@@ -17,7 +17,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates ./crates
 RUN cargo build --release -p yavka-server \
- && mkdir -p /out/data \
+ && mkdir -p /out/config /out/data \
+ && chmod 0777 /out/config /out/data \
  && cp target/release/yavka /out/yavka
 
 # ---- runtime: nothing but the binary, the web app and CA certificates ----
@@ -25,14 +26,17 @@ FROM scratch
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=server /out/yavka /yavka
 COPY --from=web /src/web/build /web
-# /data must exist and belong to the app user even before a volume is mounted.
+# /config holds config.yml (and anything it includes); /data holds the database.
+# Both are writable for any user, so `user:` in compose can be your own user.
+COPY --from=server --chown=10001:10001 /out/config /config
 COPY --from=server --chown=10001:10001 /out/data /data
-ENV YAVKA_DATA_DIR=/data \
+ENV YAVKA_CONFIG_DIR=/config \
+    YAVKA_DATA_DIR=/data \
     YAVKA_WEB_DIR=/web \
     YAVKA_BIND=0.0.0.0:8470 \
     RUST_LOG=yavka=info,tower_http=warn
 USER 10001:10001
-VOLUME /data
+VOLUME ["/config", "/data"]
 EXPOSE 8470
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 CMD ["/yavka", "healthcheck"]
 ENTRYPOINT ["/yavka"]

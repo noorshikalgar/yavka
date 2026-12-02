@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=./yavka.schema.json
+# yaml-language-server: $schema=./config.schema.json
 #
 # Yavka's configuration: the services in your lab and your bookmarks.
 # Yavka reloads this file a moment after you save it. If something is wrong,

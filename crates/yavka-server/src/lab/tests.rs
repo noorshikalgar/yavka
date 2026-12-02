@@ -184,7 +184,7 @@ fn schema_has_the_fields_and_icons() {
 fn store_writes_a_starter_and_reloads_on_change() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
-    let store = store::LabStore::open(path.clone());
+    let store = store::LabStore::open(dir.path().to_path_buf());
     assert!(path.exists(), "starter written");
     assert!(dir.path().join(SCHEMA_NAME).exists(), "schema written");
     let s = store.snapshot();
@@ -217,7 +217,7 @@ fn store_writes_a_starter_and_reloads_on_change() {
     std::fs::remove_file(&path).unwrap();
     store.reload();
     let s = store.snapshot();
-    assert!(s.errors[0].message.contains("missing"), "{:?}", s.errors);
+    assert!(s.errors[0].message.starts_with("There is no config.yml"), "{:?}", s.errors);
     assert_eq!(s.dashboard.title, "Lab 2");
 }
 
@@ -226,7 +226,7 @@ fn store_does_not_overwrite_an_existing_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
     std::fs::write(&path, LAB).unwrap();
-    let store = store::LabStore::open(path.clone());
+    let store = store::LabStore::open(dir.path().to_path_buf());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), LAB);
     assert_eq!(store.snapshot().dashboard.title, "Home lab");
 }
@@ -369,7 +369,7 @@ fn soft_problems_with_includes_are_warnings() {
     let all: Vec<String> = w.iter().map(|p| p.to_string()).collect();
     assert!(all.iter().any(|m| m.contains("matches no files")), "{all:?}");
     assert!(all.iter().any(|m| m.contains("more than once")), "{all:?}");
-    assert!(all.iter().any(|m| m.contains("Only yavka.yaml sets the title")), "{all:?}");
+    assert!(all.iter().any(|m| m.contains("Only the main config file sets the title")), "{all:?}");
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn store_reloads_when_an_included_file_changes_or_appears() {
         (FILE_NAME, "include: ['lab/*.yaml']\n"),
         ("lab/a.yaml", "groups:\n  - name: A\n    services: [{name: One, url: 'http://1'}]\n"),
     ]);
-    let store = store::LabStore::open(dir.path().join(FILE_NAME));
+    let store = store::LabStore::open(dir.path().to_path_buf());
     assert_eq!(store.snapshot().dashboard.service_count(), 1);
     assert_eq!(store.snapshot().files, 2);
     assert!(!store.reload());
@@ -417,4 +417,33 @@ fn store_reloads_when_an_included_file_changes_or_appears() {
     let s = store.snapshot();
     assert_eq!(s.dashboard.service_count(), 3, "last good version kept");
     assert_eq!(s.errors[0].file.as_deref(), Some("lab/b.yaml"));
+}
+
+// ---------- file names ----------
+
+#[test]
+fn config_yaml_works_too_and_both_names_warn() {
+    let dir = folder(&[(ALT_FILE_NAME, "title: Long name\n")]);
+    let store = store::LabStore::open(dir.path().to_path_buf());
+    assert_eq!(store.snapshot().dashboard.title, "Long name");
+    assert!(store.path().ends_with(ALT_FILE_NAME));
+    assert!(!dir.path().join(FILE_NAME).exists(), "no starter is written when config.yaml exists");
+
+    std::fs::write(dir.path().join(FILE_NAME), "title: Short name\n").unwrap();
+    assert!(store.reload(), "a new config.yml is noticed");
+    let s = store.snapshot();
+    assert_eq!(s.dashboard.title, "Short name", "config.yml wins");
+    assert!(s.warnings[0].message.contains("Both config.yml and config.yaml exist"), "{:?}", s.warnings);
+}
+
+#[test]
+fn a_missing_main_file_explains_what_to_do() {
+    let dir = folder(&[(FILE_NAME, "title: x\n")]);
+    let store = store::LabStore::open(dir.path().to_path_buf());
+    std::fs::remove_file(dir.path().join(FILE_NAME)).unwrap();
+    assert!(store.reload());
+    let e = &store.snapshot().errors;
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert!(e[0].message.starts_with("There is no config.yml in"), "{}", e[0].message);
+    assert!(e[0].message.contains("user 10001"), "{}", e[0].message);
 }

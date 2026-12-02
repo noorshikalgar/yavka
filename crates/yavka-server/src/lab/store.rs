@@ -1,6 +1,6 @@
-//! Keeps the current dashboard, reloads it when `yavka.yaml` or any file it
-//! includes changes, and keeps the last good version when a save breaks
-//! something.
+//! Keeps the current dashboard, reloads it when `config.yml` (or
+//! `config.yaml`) or any file it includes changes, and keeps the last good
+//! version when a save breaks something.
 //!
 //! Files are polled (every 2 s) rather than watched with inotify: polling
 //! also works for bind mounts, network shares and editors that replace files.
@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use super::{Dashboard, Problem, SCHEMA_NAME, STARTER, include, load, schema_json};
+use super::{ALT_FILE_NAME, Dashboard, FILE_NAME, Problem, SCHEMA_NAME, STARTER, include, load, schema_json};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Snapshot {
@@ -37,18 +37,32 @@ struct Watched {
 }
 
 pub struct LabStore {
-    path: PathBuf,
+    dir: PathBuf,
+    /// The main file in use: config.yml, or config.yaml when only that exists.
+    main: RwLock<PathBuf>,
+    /// Why the starter file could not be written, if it could not.
+    starter_failed: Option<String>,
     snap: RwLock<Arc<Snapshot>>,
     watched: RwLock<Watched>,
 }
 
+/// `config.yml`, else `config.yaml`, else `config.yml` (to be created).
+fn main_file(dir: &Path) -> PathBuf {
+    let yml = dir.join(FILE_NAME);
+    let yaml = dir.join(ALT_FILE_NAME);
+    if !yml.exists() && yaml.exists() { yaml } else { yml }
+}
+
 impl LabStore {
-    /// Prepares the folder (starter file and schema) and loads the config.
-    pub fn open(path: PathBuf) -> Self {
-        prepare(&path);
+    /// Prepares the config folder (starter file and schema) and loads it.
+    pub fn open(dir: PathBuf) -> Self {
+        let starter_failed = prepare(&dir);
+        let main = main_file(&dir);
         let store = Self {
-            watched: RwLock::new(Watched { files: vec![path.clone()], ..Default::default() }),
-            path,
+            watched: RwLock::new(Watched { files: vec![main.clone()], ..Default::default() }),
+            main: RwLock::new(main),
+            dir,
+            starter_failed,
             snap: RwLock::new(Arc::new(Snapshot {
                 revision: 0,
                 dashboard: Arc::default(),
@@ -62,8 +76,9 @@ impl LabStore {
         store
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// The main config file in use.
+    pub fn path(&self) -> PathBuf {
+        self.main.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn snapshot(&self) -> Arc<Snapshot> {
@@ -80,12 +95,45 @@ impl LabStore {
                 return false;
             }
         }
-        let l = load(&self.path);
+        let main = main_file(&self.dir);
+        *self.main.write().unwrap_or_else(|e| e.into_inner()) = main.clone();
+        let mut l = load(&main);
         {
+            // Both names are watched, so creating or renaming the file is noticed.
+            let mut files = l.files.clone();
+            for name in [FILE_NAME, ALT_FILE_NAME] {
+                let p = self.dir.join(name);
+                if !files.contains(&p) {
+                    files.push(p);
+                }
+            }
             let mut w = self.watched.write().unwrap_or_else(|e| e.into_inner());
-            w.fingerprint = Some(include::fingerprint(&l.files, &l.patterns));
-            w.files = l.files.clone();
-            w.patterns = l.patterns;
+            w.fingerprint = Some(include::fingerprint(&files, &l.patterns));
+            w.files = files;
+            w.patterns = std::mem::take(&mut l.patterns);
+        }
+        let both = self.dir.join(FILE_NAME).exists() && self.dir.join(ALT_FILE_NAME).exists();
+        match &mut l.outcome {
+            Ok((_, warnings)) if both => warnings.insert(
+                0,
+                Problem::warning(format!("Both {FILE_NAME} and {ALT_FILE_NAME} exist. Yavka reads {FILE_NAME}; remove the other to avoid confusion."), None),
+            ),
+            Err(errors) if !main.exists() => {
+                errors.retain(|e| !(e.file.as_deref() == Some(FILE_NAME) && e.line.is_none()));
+                let why = self.starter_failed.as_deref().map(|r| format!(" Yavka could not create it: {r}")).unwrap_or_default();
+                errors.insert(
+                    0,
+                    Problem::error(
+                        format!(
+                            "There is no {FILE_NAME} in {}.{why} Create it, or let Yavka write to that folder \
+                             (in Docker it runs as user 10001; set `user:` in compose to your own user instead).",
+                            self.dir.display()
+                        ),
+                        None,
+                    ),
+                );
+            }
+            _ => {}
         }
         let cur = self.snapshot();
         let next = match l.outcome {
@@ -141,16 +189,22 @@ impl LabStore {
 }
 
 /// Writes the starter config if there is none, and keeps the schema next to it
-/// up to date. Failing is not fatal: the folder may be read-only.
-fn prepare(path: &Path) {
-    let dir = path.parent().unwrap_or(Path::new("."));
+/// up to date. Failing is not fatal (the folder may be read-only); the reason
+/// is returned so the dashboard can explain it.
+fn prepare(dir: &Path) -> Option<String> {
+    let mut failed = None;
     if let Err(e) = std::fs::create_dir_all(dir) {
         tracing::warn!("cannot create {}: {e}", dir.display());
+        failed = Some(e.to_string());
     }
+    let path = main_file(dir);
     if !path.exists() {
-        match std::fs::write(path, STARTER) {
+        match std::fs::write(&path, STARTER) {
             Ok(()) => tracing::info!("wrote a starter config to {}", path.display()),
-            Err(e) => tracing::warn!("cannot write a starter config to {}: {e}", path.display()),
+            Err(e) => {
+                tracing::warn!("cannot write a starter config to {}: {e}", path.display());
+                failed = Some(e.to_string());
+            }
         }
     }
     let schema_path = dir.join(SCHEMA_NAME);
@@ -160,4 +214,5 @@ fn prepare(path: &Path) {
     {
         tracing::debug!("cannot write {}: {e}", schema_path.display());
     }
+    failed
 }

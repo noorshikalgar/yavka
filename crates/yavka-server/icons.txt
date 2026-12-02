@@ -1,4 +1,4 @@
-# Icon names a yavka.yaml may use. All are Lucide icons (https://lucide.dev, ISC).
+# Icon names the config may use. All are Lucide icons (https://lucide.dev, ISC).
 # The web app bundles exactly these; web/src/lib/icons.test.ts checks they exist.
 activity
 archive

@@ -16,7 +16,7 @@ pub struct Inner {
     pub db: SqlitePool,
     pub cfg: Settings,
     pub limiter: Limiter,
-    /// The lab from yavka.yaml.
+    /// The lab, from config.yml.
     pub lab: Arc<LabStore>,
     /// The first-run setup code (normalised), while no admin exists.
     setup_code: Mutex<Option<String>>,

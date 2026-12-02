@@ -25,7 +25,7 @@ Yavka (явка) is Russian spy slang for a safe house or a secret meeting point
 
 ## Configuration
 
-- **Source of truth:** `yavka.yaml` in `/data`, which works well in git.
+- **Source of truth:** `config.yml` in its own config folder (`/config` in Docker, `~/.config/yavka` natively), apart from the database in `/data`, so it works well in git. It can `include` more files (paths or globs) to stay modular.
   - A JSON Schema ships with it, so editors give autocompletion.
   - Errors name the line and field, and are shown in the UI as well as the log.
 - **Secrets:** come from `${ENV_VAR}` or Docker secrets (`*_FILE`). They are never written into the YAML by the UI.

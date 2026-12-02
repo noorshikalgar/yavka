@@ -13,7 +13,15 @@ services:
     ports:
       - "8470:8470"
     volumes:
+      # config.yml lives in /config; the database in /data.
+      - yavka-config:/config
       - yavka-data:/data
+      # To keep your config in a folder you edit (and put in git), use a
+      # folder of your own instead of the yavka-config volume:
+      #   mkdir yavka                  (create it first, as yourself)
+      #   - ./yavka:/config            (then yavka/config.yml is the file)
+      # and run as your own user (see `id -u` and `id -g`):
+      #   user: "1000:1000"
     environment:
       TZ: Etc/UTC
       # Names besides IPs, localhost and .lan/.local/.home.arpa/.internal, e.g. behind a reverse proxy:
@@ -27,4 +35,5 @@ services:
       - no-new-privileges:true
 
 volumes:
+  yavka-config:
   yavka-data:
