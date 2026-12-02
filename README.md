@@ -81,6 +81,39 @@ groups:
         url: http://media.lan:8096
 ```
 
+### Health checks
+
+Every service is checked from the server, every 30 s, with an HTTP GET of its `url`. A service counts as:
+- **down** after 2 failed checks in a row, so one glitch does not flap the tile;
+- **slow** when it answers in over 3 times its usual time (the 24-hour median) and over 500 ms.
+
+The dashboard shows each service's last 24 hours and its uptime, and updates live as checks come in.
+
+```yaml
+services:
+  - name: Notes
+    url: http://notes.lan
+    check: false                       # don't check this one
+  - name: Nextcloud
+    url: https://cloud.lan
+    check: https://cloud.lan/status.php  # check another address
+  - name: Database
+    url: http://db.lan
+    check:
+      type: tcp                        # just see if the port is open
+      url: db.lan:5432
+  - name: Paperless
+    url: http://docs.lan
+    check:
+      expect: [200-299]                # which HTTP codes mean "up"
+      keyword: Paperless               # text the answer must contain
+      interval: 1m                     # 10s to 1h
+      timeout: 10s                     # 1s to 30s
+      verify_tls: true                 # check the certificate too
+```
+
+By default HTTP codes 200-399, 401 and 403 count as up, since an answer at all means the service is running. TLS certificates are not verified unless you ask, because homelabs often use self-signed ones and a check sends no secrets.
+
 ### Forgot the password?
 
 On the server, run:

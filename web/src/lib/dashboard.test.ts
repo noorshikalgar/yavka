@@ -9,6 +9,7 @@ const svc = (name: string, extra: Partial<Group['services'][number]> = {}) => ({
 	icon: null,
 	description: null,
 	tags: [],
+	checked: true,
 	...extra
 });
 

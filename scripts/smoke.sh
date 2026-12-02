@@ -29,6 +29,15 @@ req() {
 }
 fetch() { req GET "$1"; }
 has_header() { printf '%s\n' "$HEAD" | grep -qi "^$1: ${2:-}"; }
+jq_py() { python -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
+wait_for() { # wait_for <python expression on the dashboard> <label>
+  for _ in $(seq 1 20); do
+    fetch /api/dashboard
+    [ "$(echo "$BODY" | jq_py "$1")" = True ] && return 0
+    sleep 0.5
+  done
+  fail "$2: $BODY"
+}
 expect() { [ "$CODE" = "$1" ] || fail "$2 (wanted HTTP $1, got $CODE: $BODY)"; }
 
 echo "Yavka smoke test against $BASE"
@@ -138,7 +147,6 @@ expect 200 "change it back"
 ok "the password can be changed"
 
 # --- the lab config ---------------------------------------------------------
-jq_py() { python -c "import sys,json; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$1"; }
 
 curl -s -o /dev/null -w '%{http_code}' "$BASE/api/dashboard" | grep -q 401 || fail "the dashboard needs a session"
 fetch /api/dashboard
@@ -155,14 +163,6 @@ if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
   printf 'groups:\n  - name: Media\n    services:\n      - {name: Jellyfin, url: "http://media.lan:8096"}\n' > "$CONFIG_DIR/lab/media.yaml"
   printf 'groups:\n  - name: Media\n    services:\n      - {name: Sonarr, url: "http://media.lan:8989", tags: [tv]}\n' > "$CONFIG_DIR/lab/arr.yaml"
   printf 'title: Smoke lab\ninclude: ["lab/*.yaml"]\nbookmarks:\n  - {name: Router, url: "http://192.168.1.1"}\n' > "$CONFIG_DIR/config.yml"
-  wait_for() { # wait_for <python expression on the dashboard> <label>
-    for _ in $(seq 1 20); do
-      fetch /api/dashboard
-      [ "$(echo "$BODY" | jq_py "$1")" = True ] && return 0
-      sleep 0.5
-    done
-    fail "$2: $BODY"
-  }
   wait_for "d['title'] == 'Smoke lab' and len(d['groups']) == 1 and len(d['groups'][0]['services']) == 2 and d['config']['files'] == 3" "a split config reloads and merges"
   ok "a config split into files reloads within seconds and merges groups"
 
@@ -178,6 +178,44 @@ if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
   rm -f "$CONFIG_DIR/lab/arr.yaml"
 else
   echo "  --   (set CONFIG_DIR to the server's config folder to test reloading)"
+fi
+
+# --- health checks -----------------------------------------------------------
+curl -s -o /dev/null -w '%{http_code}' "$BASE/api/status" | grep -q 401 || fail "status needs a session"
+curl -s -o /dev/null -w '%{http_code}' "$BASE/api/stream" | grep -q 401 || fail "the live stream needs a session"
+fetch /api/status
+expect 200 "status"
+ok "health status and the live stream need a session"
+
+stream=$(curl -s -N --max-time 2 -b "$JAR" "$BASE/api/stream" || true)
+echo "$stream" | grep -q "event: hello" || fail "the live stream says hello: $stream"
+ok "the live stream opens"
+
+if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
+  # The server checks itself (SELF_URL as the server sees it) and a closed port.
+  SELF="${SELF_URL:-$BASE/api/health}"
+  printf 'title: Smoke lab\ngroups:\n  - name: Checks\n    services:\n      - {name: Self, url: "%s", check: {keyword: "\\"status\\":\\"ok\\""}}\n      - {name: Closed, url: "http://127.0.0.1:1/", check: {type: tcp, url: "127.0.0.1:1", timeout: 1s}}\n      - {name: Plain, url: "http://plain.lan/", check: false}\n' "$SELF" > "$CONFIG_DIR/config.yml"
+  rm -rf "$CONFIG_DIR/lab"
+  wait_for "d['title'] == 'Smoke lab' and len(d['groups'][0]['services']) == 3" "the check config loads"
+  [ "$(echo "$BODY" | jq_py "[s['checked'] for s in d['groups'][0]['services']]")" = "[True, True, False]" ] || fail "checked flags: $BODY"
+
+  req POST /api/services/checks/self/check '{}'
+  expect 200 "check now"
+  [ "$(echo "$BODY" | jq_py "d['state'] + ' ' + str(d['code'])")" = "up 200" ] || fail "the server is up by its own check: $BODY"
+  [ "$(echo "$BODY" | jq_py "len(d['history'])")" = 48 ] || fail "48 history buckets: $BODY"
+  ok "a keyword check of a live service is up, with history"
+
+  req POST /api/services/checks/closed/check '{}'
+  req POST /api/services/checks/closed/check '{}'
+  [ "$(echo "$BODY" | jq_py "d['state']")" = down ] || fail "a closed port is down after two failures: $BODY"
+  echo "$BODY" | jq_py "d['error']" | grep -Eq "refused|No answer" || fail "the failure is explained: $BODY"
+  fetch "/api/events?limit=10"
+  echo "$BODY" | grep -q "Closed stopped answering" || fail "going down is in the activity: $BODY"
+  ok "a closed port goes down after two failures, explained and in the activity"
+
+  req POST /api/services/checks/plain/check '{}'
+  expect 400 "an unchecked service cannot be checked"
+  ok "services with check: false are not checked"
 fi
 
 # --- brute force (last: it locks this IP out for a while) --------------------

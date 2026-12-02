@@ -1,15 +1,42 @@
 <script lang="ts">
-	// One service: icon, name, address, description and tags. The whole tile
-	// opens the service in a new tab. Live status arrives with health checks.
-	import { ArrowUpRight, Link as LinkIcon } from '@lucide/svelte';
+	// One service: what it is, whether it answers, and its last 24 hours.
+	// The whole tile opens the service in a new tab; Retry checks it now.
+	import { Activity, ArrowUpRight, CircleCheck, CircleDashed, CircleX, Clock, Link as LinkIcon, LoaderCircle, RotateCw, Timer, TriangleAlert } from '@lucide/svelte';
 	import { iconFor } from '#lib/icons.ts';
 	import { initials, type Service } from '#lib/dashboard.ts';
+	import { checkNow, clock, duration, pct, sparkline, type Status } from '#lib/health.ts';
+	import { ApiError } from '#lib/api.ts';
 
-	let { service, delay = 0 }: { service: Service; delay?: number } = $props();
+	let {
+		service,
+		status,
+		now,
+		delay = 0,
+		onstatus
+	}: { service: Service; status?: Status; now: number; delay?: number; onstatus?: (s: Status) => void } = $props();
+
 	const Icon = $derived(iconFor(service.icon));
+	const health = $derived(service.checked ? (status?.state ?? 'pending') : 'off');
+	const spark = $derived(status?.history?.length ? sparkline(status.history) : null);
+	const label = $derived({ up: 'Online', slow: 'Slow', down: 'Down', pending: 'Checking', off: 'Not checked' }[health]);
+
+	let retrying = $state(false);
+	let retryError = $state('');
+
+	async function retry() {
+		retrying = true;
+		retryError = '';
+		try {
+			onstatus?.(await checkNow(service.id));
+		} catch (e) {
+			retryError = e instanceof ApiError ? e.message : 'The check could not run.';
+		} finally {
+			retrying = false;
+		}
+	}
 </script>
 
-<article class="tile" style:animation-delay="{delay}ms">
+<article class="tile {health}" id="svc-{service.id.replace('/', '--')}" style:animation-delay="{delay}ms">
 	<span class="tk a" aria-hidden="true"></span><span class="tk b" aria-hidden="true"></span>
 	<div class="head">
 		<div class="ico" aria-hidden="true">
@@ -23,6 +50,45 @@
 		</div>
 		<span class="open" aria-hidden="true"><ArrowUpRight size={18} strokeWidth={1.75} /></span>
 	</div>
+
+	<div class="row">
+		<span class="pill {health}">
+			{#if health === 'up'}<CircleCheck size={15} strokeWidth={2} />
+			{:else if health === 'slow'}<TriangleAlert size={15} strokeWidth={2} />
+			{:else if health === 'down'}<CircleX size={15} strokeWidth={2} />
+			{:else if health === 'pending'}<LoaderCircle class="spin" size={15} strokeWidth={2} />
+			{:else}<CircleDashed size={15} strokeWidth={2} />{/if}
+			{label}
+		</span>
+		{#if status && health !== 'off'}
+			<span class="lat" title="Answer time of the last check, {status.checked_at ? clock(status.checked_at, now) : 'not yet'}">
+				<Timer size={15} strokeWidth={1.75} />
+				{#if health === 'down'}no answer{:else if status.latency_ms != null}{status.latency_ms}<small> ms</small>{:else}—{/if}
+			</span>
+		{/if}
+	</div>
+
+	{#if status && health === 'down'}
+		<div class="note down">
+			<Clock size={16} strokeWidth={1.75} />
+			<span>
+				No answer for <b>{duration(now - (status.since ?? now))}</b>.
+				{#if status.last_ok_at}Last seen at {clock(status.last_ok_at, now)}.{/if}
+				{#if status.error}<span class="why">{status.error}</span>{/if}
+			</span>
+		</div>
+	{:else if status && health === 'slow'}
+		<div class="note slow">
+			<Timer size={16} strokeWidth={1.75} />
+			<span>Slower than usual.{#if status.baseline_ms} Normally <b>{status.baseline_ms} ms</b>.{/if}</span>
+		</div>
+	{:else if status && status.failures > 0}
+		<div class="note miss">
+			<TriangleAlert size={16} strokeWidth={1.75} />
+			<span>Missed the last check; checking again.{#if status.error}<span class="why">{status.error}</span>{/if}</span>
+		</div>
+	{/if}
+
 	{#if service.description}
 		<p class="desc" title={service.description}>{service.description}</p>
 	{/if}
@@ -30,6 +96,29 @@
 		<ul class="tags" aria-label="Tags">
 			{#each service.tags as t (t)}<li>{t}</li>{/each}
 		</ul>
+	{/if}
+
+	{#if spark && health !== 'off'}
+		<div class="chart">
+			<svg viewBox="0 0 200 30" preserveAspectRatio="none" aria-hidden="true">
+				<path class="ar" d={spark.area} />
+				<path class="ln" d={spark.line} />
+				{#each spark.fails as f, i (i)}<rect class="fl" x={f.x} y="27" width={f.w} height="3" />{/each}
+			</svg>
+			<div class="foot">
+				<span><Activity size={13} strokeWidth={1.75} />Response, 24 h</span>
+				<span title="Up over the last 7 days: {pct(status?.uptime_7d)}"><CircleCheck size={13} strokeWidth={1.75} /><b>{pct(status?.uptime_24h)}</b> up</span>
+			</div>
+		</div>
+	{/if}
+
+	{#if health === 'down'}
+		<div class="acts">
+			<button class="act" type="button" onclick={retry} disabled={retrying} aria-label="Check {service.name} now">
+				<span class:spin={retrying}><RotateCw size={15} strokeWidth={2} /></span>{retrying ? 'Checking…' : 'Retry'}
+			</button>
+			{#if retryError}<span class="err" role="status">{retryError}</span>{/if}
+		</div>
 	{/if}
 </article>
 
@@ -49,6 +138,7 @@
 			transform var(--fast) var(--ease),
 			box-shadow var(--fast);
 		animation: in var(--slow) ease-out both;
+		scroll-margin-top: var(--s5);
 	}
 	@keyframes in {
 		from {
@@ -56,12 +146,27 @@
 			transform: translateY(4px);
 		}
 	}
+	.tile.slow {
+		border-color: var(--warn-line);
+	}
+	.tile.down {
+		border-color: var(--down-line);
+		background: linear-gradient(180deg, var(--down-bg), var(--tile) 60%);
+	}
 	.tile:hover,
 	.tile:focus-within {
 		background: var(--hover);
-		border-color: var(--line-2);
 		transform: translateY(-2px);
 		box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+	}
+	.tile.up:hover,
+	.tile.pending:hover,
+	.tile.off:hover {
+		border-color: var(--line-2);
+	}
+	.tile:target {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
 	}
 	/* Corner ticks draw in on hover. Inside the tile, so neighbours never cover them. */
 	.tk {
@@ -179,6 +284,104 @@
 		transform: translate(2px, -2px);
 		color: var(--text);
 	}
+
+	.row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s2);
+	}
+	.pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 26px;
+		padding: 0 9px 0 7px;
+		border-radius: 999px;
+		font-weight: 600;
+		font-size: var(--t-sm);
+	}
+	.pill.up {
+		color: var(--ok);
+		background: var(--ok-bg);
+	}
+	.pill.slow {
+		color: var(--warn);
+		background: var(--warn-bg);
+	}
+	.pill.down {
+		color: var(--down);
+		background: var(--down-bg);
+	}
+	.pill.pending,
+	.pill.off {
+		color: var(--muted);
+		background: var(--raise);
+	}
+	.lat {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font: 600 var(--t-md) var(--mono);
+		color: var(--text);
+	}
+	.lat small {
+		font: var(--t-xs) var(--sans);
+		color: var(--muted);
+	}
+	.lat :global(.lucide) {
+		color: var(--faint);
+	}
+	.tile.slow .lat {
+		color: var(--warn);
+	}
+	.tile.down .lat {
+		color: var(--down);
+		font-family: var(--sans);
+	}
+
+	.note {
+		display: flex;
+		gap: var(--s2);
+		align-items: flex-start;
+		padding: 9px 10px;
+		border-radius: var(--r-md);
+		font-size: var(--t-md);
+		line-height: 1.4;
+		color: var(--text-2);
+	}
+	.note > :global(.lucide) {
+		flex: none;
+		margin-top: 1px;
+	}
+	.note b {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.note.down {
+		background: var(--down-bg);
+	}
+	.note.down > :global(.lucide) {
+		color: var(--down);
+	}
+	.note.slow {
+		background: var(--warn-bg);
+	}
+	.note.slow > :global(.lucide),
+	.note.miss > :global(.lucide) {
+		color: var(--warn);
+	}
+	.note.miss {
+		background: var(--raise);
+	}
+	.why {
+		display: block;
+		margin-top: 2px;
+		font: var(--t-sm) var(--mono);
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+
 	.desc {
 		margin: 0;
 		font-size: var(--t-md);
@@ -205,6 +408,107 @@
 		border: 1px solid var(--line);
 		border-radius: 999px;
 		background: var(--bg);
+	}
+
+	.chart {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-top: auto;
+	}
+	.chart svg {
+		display: block;
+		width: 100%;
+		height: 30px;
+	}
+	.ln {
+		fill: none;
+		stroke: var(--graph);
+		stroke-width: 1.5;
+		vector-effect: non-scaling-stroke;
+		transition: stroke var(--fast);
+	}
+	.ar {
+		fill: color-mix(in srgb, var(--text) 5%, transparent);
+	}
+	.fl {
+		fill: var(--down);
+	}
+	.tile:hover .ln {
+		stroke: var(--text-2);
+	}
+	.tile.slow .ln {
+		stroke: var(--warn);
+	}
+	.tile.slow .ar {
+		fill: var(--warn-bg);
+	}
+	.tile.down .ln {
+		stroke: var(--down);
+	}
+	.foot {
+		display: flex;
+		justify-content: space-between;
+		font-size: var(--t-sm);
+		color: var(--muted);
+	}
+	.foot span {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+	.foot :global(.lucide) {
+		color: var(--faint);
+	}
+	.foot b {
+		font: 600 var(--t-sm) var(--mono);
+		color: var(--text-2);
+	}
+
+	.acts {
+		position: relative;
+		z-index: 3;
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+		flex-wrap: wrap;
+	}
+	.act {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 11px;
+		border-radius: var(--r-md);
+		border: 1px solid var(--line-2);
+		background: var(--bg);
+		color: var(--text);
+		font-weight: 600;
+		font-size: var(--t-sm);
+		cursor: pointer;
+		transition:
+			border-color var(--fast),
+			background var(--fast);
+	}
+	.act span {
+		display: inline-flex;
+		color: var(--muted);
+	}
+	.act:hover {
+		border-color: var(--text-2);
+		background: var(--raise);
+	}
+	.act:hover :global(.lucide) {
+		transform: rotate(180deg);
+		color: var(--text);
+	}
+	.act:disabled {
+		cursor: progress;
+		opacity: 0.7;
+	}
+	.err {
+		font-size: var(--t-sm);
+		color: var(--down);
 	}
 	@media (hover: none) {
 		.tile:hover {

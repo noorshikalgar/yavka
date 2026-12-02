@@ -1,6 +1,26 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { CalendarDays, Check, Copy, FileCode, Keyboard, Layers, Lock, Radar, RotateCw, Search, SearchX, X } from '@lucide/svelte';
+	import {
+		Activity,
+		CalendarDays,
+		Check,
+		CircleCheck,
+		CircleX,
+		Clock,
+		Copy,
+		FileCode,
+		Keyboard,
+		Layers,
+		Lock,
+		Radar,
+		RotateCw,
+		Search,
+		SearchX,
+		Timer,
+		TriangleAlert,
+		X,
+		ArrowRight
+	} from '@lucide/svelte';
 	import { invalidate } from '$app/navigation';
 	import Mark from '#lib/components/Mark.svelte';
 	import ServerStatus from '#lib/components/ServerStatus.svelte';
@@ -10,6 +30,10 @@
 	import Bookmarks from '#lib/components/Bookmarks.svelte';
 	import ConfigProblems from '#lib/components/ConfigProblems.svelte';
 	import Alert from '#lib/components/Alert.svelte';
+	import ActivityList from '#lib/components/ActivityList.svelte';
+	import Scope from '#lib/components/Scope.svelte';
+	import { Live } from '#lib/live.svelte.ts';
+	import { ago, chips, duration, headline, issues, pct, summarize } from '#lib/health.ts';
 	import { auth } from '#lib/api.ts';
 	import { iconFor } from '#lib/icons.ts';
 	import { filterGroups, plural, serviceCount } from '#lib/dashboard.ts';
@@ -27,6 +51,29 @@
 	const shown = $derived(dash ? filterGroups(dash.groups, query) : []);
 	const shownCount = $derived(serviceCount(shown));
 	const empty = $derived(!!dash && total === 0 && dash.bookmarks.length === 0);
+	const live = new Live();
+	const allServices = $derived(dash ? dash.groups.flatMap((g) => g.services) : []);
+	const checkedStatuses = $derived(allServices.filter((s) => s.checked).flatMap((s) => (live.statuses.has(s.id) ? [live.statuses.get(s.id)!] : [])));
+	const sum = $derived(summarize(checkedStatuses));
+	const problems = $derived(dash ? issues(dash.groups, live.statuses) : []);
+	const head = $derived(headline({ ...sum, checked: allServices.filter((s) => s.checked).length, pending: sum.pending + Math.max(0, allServices.filter((s) => s.checked).length - sum.checked) }, problems.length));
+	const scopeLabel = $derived(
+		`Radar of ${plural(sum.checked, 'checked service')}: ${sum.up} up, ${sum.slow} slow, ${sum.down} down.`
+	);
+	const chipList = $derived(dash ? chips(dash.groups, problems) : []);
+	/** "Only problems": the tiles that need a look, nothing else. */
+	let onlyProblems = $state(false);
+	const problemIds = $derived(new Set(problems.map((p) => p.service.id)));
+	const visible = $derived(
+		onlyProblems ? shown.map((g) => ({ ...g, services: g.services.filter((s) => problemIds.has(s.id)) })).filter((g) => g.services.length) : shown
+	);
+	const visibleCount = $derived(serviceCount(visible));
+	// Nothing left to show: back to everything.
+	$effect(() => {
+		if (onlyProblems && problems.length === 0) onlyProblems = false;
+	});
+	const connState = $derived(live.connection === 'live' ? 'online' : 'checking');
+
 	const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard && window.isSecureContext;
 
 	const EXAMPLE = `groups:
@@ -46,9 +93,10 @@ bookmarks:
 
 	onMount(() => {
 		today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-		// The config can change on disk at any time: refresh every 10 s, and
-		// check the session (and the server) every 30 s.
-		const refresh = setInterval(() => invalidate('yavka:dashboard'), 10_000);
+		// Health and config changes arrive over the live stream; a slow poll is
+		// the fallback. The session (and the server) is checked every 30 s.
+		live.start({ dashboard: () => invalidate('yavka:dashboard'), signout: () => invalidate('yavka:session') });
+		const refresh = setInterval(() => invalidate('yavka:dashboard'), 60_000);
 		const heartbeat = setInterval(async () => {
 			try {
 				if (!(await auth.session()).user) invalidate('yavka:session');
@@ -59,6 +107,7 @@ bookmarks:
 		const onFocus = () => invalidate('yavka:dashboard');
 		window.addEventListener('focus', onFocus);
 		return () => {
+			live.stop();
 			clearInterval(refresh);
 			clearInterval(heartbeat);
 			window.removeEventListener('focus', onFocus);
@@ -86,6 +135,18 @@ bookmarks:
 			// Enter in search jumps to the first match.
 			document.querySelector<HTMLAnchorElement>('a[data-tile]')?.focus();
 		}
+	}
+
+	function showProblems() {
+		onlyProblems = true;
+		document.getElementById('groups-top')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+	}
+
+	/** Scrolls to a tile and focuses its link. */
+	function goTo(id: string) {
+		const el = document.getElementById(`svc-${id.replace('/', '--')}`);
+		el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+		el?.querySelector<HTMLAnchorElement>('a[data-tile]')?.focus({ preventScroll: true });
 	}
 
 	async function copyExample() {
@@ -133,7 +194,7 @@ bookmarks:
 			</label>
 
 			<div class="hright">
-				<ServerStatus state="online" version={entry.version} />
+				<ServerStatus state={connState} version={entry.version} label={live.connection === 'reconnecting' ? 'Reconnecting' : undefined} />
 				<ThemeSwitch />
 				<AccountMenu me={entry.me} />
 			</div>
@@ -141,18 +202,84 @@ bookmarks:
 
 		<main id="lab">
 			{#if dash}
-				<section class="hero" aria-labelledby="title">
-					<p class="eyebrow"><CalendarDays size={15} strokeWidth={1.75} />{today}</p>
-					<h1 id="title">{dash.title}</h1>
-					<p class="lede">
-						{[
-							`${plural(total, 'service')} in ${plural(dash.groups.length, 'group')}`,
-							dash.bookmarks.length ? plural(dash.bookmarks.length, 'bookmark') : ''
-						]
-							.filter(Boolean)
-							.join(' · ')}
-					</p>
-					<ConfigProblems config={dash.config} />
+				<section class="hero" class:with-scope={sum.checked > 0} aria-labelledby="title">
+					<div class="hero-text">
+						<p class="eyebrow">
+							<CalendarDays size={15} strokeWidth={1.75} /><span>{dash.title} · {today}</span>
+							{#if sum.lastCheck}<span class="sep">·</span><span>checked {ago(sum.lastCheck, live.now)}</span>{/if}
+						</p>
+						<h1 id="title" aria-live="polite">{head.text}{#if head.accent}<em>{head.accent}</em>{/if}{head.accent ? '.' : ''}</h1>
+						<p class="lede">{head.lede}</p>
+
+						{#if chipList.length}
+							<ul class="issues" aria-label="Services that need a look">
+								{#each chipList as c, i (i)}
+									<li>
+										{#if c.kind === 'service'}
+											{@const p = c.issue}
+											<a class="issue {p.status.state}" href="#svc-{p.service.id.replace('/', '--')}" onclick={(e) => (e.preventDefault(), goTo(p.service.id))}>
+												{#if p.status.state === 'down'}<CircleX class="lead" size={18} strokeWidth={1.75} />{:else}<TriangleAlert class="lead" size={18} strokeWidth={1.75} />{/if}
+												<b>{p.service.name}</b>
+												<span>
+													{p.status.state === 'down'
+														? `no answer for ${duration(live.now - (p.status.since ?? live.now))}`
+														: `slow, ${p.status.latency_ms} ms`}
+												</span>
+												<ArrowRight class="go" size={15} strokeWidth={2} />
+											</a>
+										{:else if c.kind === 'group'}
+											<a class="issue down" href="#g-{c.group.id}" onclick={(e) => (e.preventDefault(), goTo(c.firstId))}>
+												<CircleX class="lead" size={18} strokeWidth={1.75} />
+												<b>{c.group.name}</b><span>all {c.down} down</span>
+												<ArrowRight class="go" size={15} strokeWidth={2} />
+											</a>
+										{:else}
+											<button class="issue more" type="button" onclick={showProblems}>
+												<b>+{c.count} more</b><span>show only problems</span>
+												<ArrowRight class="go" size={15} strokeWidth={2} />
+											</button>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
+
+						{#if sum.checked > 0}
+							<div class="kpis">
+								<div class="kpi">
+									<div class="kpi-h"><CircleCheck size={15} strokeWidth={1.75} />Answering</div>
+									<div class="n">{sum.up + sum.slow}<small>of {sum.checked}</small></div>
+									<div class="sub">{sum.slow ? `incl. ${sum.slow} slow` : "services up"}</div>
+								</div>
+								<div class="kpi">
+									<div class="kpi-h"><Activity size={15} strokeWidth={1.75} />Uptime</div>
+									<div class="n">{pct(sum.uptime7d).replace('%', '')}<small>%</small></div>
+									<div class="sub">last 7 days</div>
+								</div>
+								<div class="kpi">
+									<div class="kpi-h"><Timer size={15} strokeWidth={1.75} />Response</div>
+									<div class="n">{sum.medianMs ?? '—'}<small>ms</small></div>
+									<div class="sub">median, last checks</div>
+								</div>
+								<div class="kpi">
+									<div class="kpi-h"><Clock size={15} strokeWidth={1.75} />Last check</div>
+									<div class="n small-n">{sum.lastCheck ? ago(sum.lastCheck, live.now) : '—'}</div>
+									<div class="sub">{plural(total, 'service')} in {plural(dash.groups.length, 'group')}</div>
+								</div>
+							</div>
+						{/if}
+						<ConfigProblems config={dash.config} />
+					</div>
+					{#if sum.checked > 0}
+						<div class="hero-scope">
+							<Scope services={allServices} statuses={live.statuses} summary={scopeLabel} />
+							<div class="legend" aria-hidden="true">
+								<span><CircleCheck size={15} strokeWidth={2} />Online <b>{sum.up}</b></span>
+								<span><TriangleAlert size={15} strokeWidth={2} />Slow <b>{sum.slow}</b></span>
+								<span><CircleX size={15} strokeWidth={2} />Down <b>{sum.down}</b></span>
+							</div>
+						</div>
+					{/if}
 				</section>
 
 				{#if empty}
@@ -175,8 +302,16 @@ bookmarks:
 						</div>
 					</section>
 				{:else}
-					<div class="body" class:with-aside={dash.bookmarks.length > 0}>
-						<div class="groups">
+					<div class="body with-aside">
+						<div class="groups" id="groups-top">
+							{#if problems.length}
+								<div class="view" role="group" aria-label="Which services to show">
+									<button type="button" aria-pressed={!onlyProblems} onclick={() => (onlyProblems = false)}>All services</button>
+									<button type="button" aria-pressed={onlyProblems} onclick={() => (onlyProblems = true)}>
+										Only problems <span class="n">{problems.length}</span>
+									</button>
+								</div>
+							{/if}
 							{#if query && shownCount === 0}
 								<div class="nomatch" role="status">
 									<SearchX size={22} strokeWidth={1.75} />
@@ -187,7 +322,10 @@ bookmarks:
 								{#if query}
 									<p class="count" role="status">{shownCount} of {plural(total, 'service')} match</p>
 								{/if}
-								{#each shown as g (g.id)}
+								{#if onlyProblems && visibleCount === 0}
+									<p class="count" role="status">No problems match the search.</p>
+								{/if}
+								{#each visible as g (g.id)}
 									{@const GIcon = iconFor(g.icon) ?? Layers}
 									<section class="group" aria-labelledby="g-{g.id}">
 										<div class="group-h">
@@ -198,7 +336,7 @@ bookmarks:
 										{#if g.services.length}
 											<div class="tiles">
 												{#each g.services as s, i (s.id)}
-													<ServiceTile service={s} delay={Math.min(i, 12) * 25} />
+													<ServiceTile service={s} status={live.statuses.get(s.id)} now={live.now} delay={Math.min(i, 12) * 25} onstatus={(x) => live.put(x)} />
 												{/each}
 											</div>
 										{:else}
@@ -208,9 +346,10 @@ bookmarks:
 								{/each}
 							{/if}
 						</div>
-						{#if dash.bookmarks.length}
-							<aside><Bookmarks links={dash.bookmarks} /></aside>
-						{/if}
+						<aside>
+							<ActivityList events={live.events} now={live.now} />
+							{#if dash.bookmarks.length}<Bookmarks links={dash.bookmarks} />{/if}
+						</aside>
 					</div>
 				{/if}
 			{:else}
@@ -357,11 +496,198 @@ bookmarks:
 	}
 	.hero {
 		padding: var(--s6) 0 var(--s5);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s7);
+		align-items: center;
 	}
-	.eyebrow {
+	.hero.with-scope {
+		grid-template-columns: minmax(0, 1fr) 260px;
+	}
+	.hero-scope {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--s3);
+	}
+	.legend {
+		display: flex;
+		gap: var(--s4);
+		font-size: var(--t-md);
+		color: var(--text-2);
+	}
+	.legend span {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.legend span:nth-child(1) :global(.lucide) {
+		color: var(--ok);
+	}
+	.legend span:nth-child(2) :global(.lucide) {
+		color: var(--warn);
+	}
+	.legend span:nth-child(3) :global(.lucide) {
+		color: var(--down);
+	}
+	.legend b {
+		font: 600 var(--t-md) var(--mono);
+		color: var(--text);
+	}
+	.sep {
+		color: var(--faint);
+	}
+	h1 em {
+		font-style: normal;
+		color: var(--accent);
+	}
+	.issues {
+		list-style: none;
+		margin: var(--s4) 0 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.issue {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		min-height: 40px;
+		padding: 8px 12px;
+		border-radius: var(--r-md);
+		border: 1px solid;
+		text-decoration: none;
+		font-size: var(--t-md);
+		transition: background var(--fast);
+	}
+	.issue b {
+		font-weight: 600;
+	}
+	.issue span {
+		color: var(--text-2);
+	}
+	.issue.down {
+		color: var(--down);
+		border-color: var(--down-line);
+		background: var(--down-bg);
+	}
+	.issue.slow {
+		color: var(--warn);
+		border-color: var(--warn-line);
+		background: var(--warn-bg);
+	}
+	.issue.more {
+		color: var(--text);
+		border-color: var(--line-2);
+		background: var(--raise);
+		font: inherit;
+		font-size: var(--t-md);
+		cursor: pointer;
+	}
+	.issue:hover {
+		background: var(--hover);
+	}
+	.view {
+		display: inline-flex;
+		gap: 2px;
+		padding: 3px;
+		margin-bottom: var(--s5);
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		background: var(--tile);
+	}
+	.view button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 32px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: var(--r-sm);
+		background: none;
+		color: var(--muted);
+		font-size: var(--t-md);
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.view button:hover {
+		color: var(--text);
+	}
+	.view button[aria-pressed='true'] {
+		background: var(--raise);
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--line-2);
+	}
+	.view .n {
+		font: 600 var(--t-xs) var(--mono);
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--down-bg);
+		color: var(--down);
+	}
+	.issue :global(.go) {
+		color: var(--muted);
+	}
+	.issue:hover :global(.go) {
+		transform: translateX(3px);
+		color: var(--text);
+	}
+	.issue:hover :global(.lead) {
+		transform: scale(1.12);
+	}
+	.kpis {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: var(--s3);
+		margin-top: var(--s5);
+	}
+	.kpi {
+		padding: 14px var(--s4);
+		background: var(--tile);
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+	}
+	.kpi-h {
 		display: flex;
 		align-items: center;
 		gap: var(--s2);
+		font-size: var(--t-md);
+		color: var(--muted);
+	}
+	.kpi-h :global(.lucide) {
+		color: var(--faint);
+	}
+	.kpi:hover .kpi-h :global(.lucide) {
+		transform: scale(1.15);
+		color: var(--accent);
+	}
+	.kpi .n {
+		margin-top: 6px;
+		font: 600 var(--t-2xl) / 1.1 var(--mono);
+		color: var(--text);
+		white-space: nowrap;
+	}
+	.kpi .n.small-n {
+		font-size: 20px;
+		padding: 4px 0;
+	}
+	.kpi .n small {
+		font-size: var(--t-base);
+		font-weight: 400;
+		color: var(--muted);
+		margin-left: 3px;
+	}
+	.kpi .sub {
+		margin-top: 4px;
+		font-size: var(--t-sm);
+		color: var(--faint);
+	}
+	.eyebrow {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px var(--s2);
 		margin: 0;
 		font-size: var(--t-md);
 		color: var(--muted);
@@ -397,6 +723,9 @@ bookmarks:
 	aside {
 		position: sticky;
 		top: var(--s4);
+		display: flex;
+		flex-direction: column;
+		gap: var(--s5);
 	}
 	.group {
 		margin-bottom: var(--s6);
@@ -570,6 +899,11 @@ bookmarks:
 	}
 
 	/* ---------- smaller screens ---------- */
+	@media (max-width: 1180px) {
+		.kpis {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
 	@media (max-width: 1080px) {
 		.body.with-aside {
 			grid-template-columns: minmax(0, 1fr);
@@ -595,8 +929,14 @@ bookmarks:
 			margin-left: auto;
 			gap: var(--s2);
 		}
-		.hero {
+		.hero,
+		.hero.with-scope {
 			padding: var(--s5) 0 var(--s4);
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--s5);
+		}
+		.hero-scope {
+			order: 2;
 		}
 		h1 {
 			font-size: 29px;

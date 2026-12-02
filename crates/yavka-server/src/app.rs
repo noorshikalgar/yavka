@@ -23,6 +23,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(health))
         .merge(crate::auth::routes())
         .route("/dashboard", get(dashboard))
+        .merge(crate::checks::api::routes())
         // Unknown API paths answer in JSON, never with the web app's HTML.
         .fallback(|| async { AppError::NotFound })
         // API answers can hold private data about the lab: never cache them.
@@ -32,7 +33,10 @@ pub fn router(state: AppState) -> Router {
     if let Some(dir) = &state.cfg.web_dir {
         // Single-page app: unknown paths get index.html and the app routes them.
         let index = ServeFile::new(dir.join("index.html"));
-        app = app.fallback_service(ServeDir::new(dir).fallback(index));
+        let files = Router::new()
+            .fallback_service(ServeDir::new(dir).fallback(index))
+            .layer(middleware::map_response(cache_static));
+        app = app.fallback_service(files);
     }
 
     app.layer(middleware::from_fn(guard::check_origin))
@@ -53,6 +57,31 @@ pub fn router(state: AppState) -> Router {
         .layer(header("cross-origin-opener-policy", "same-origin"))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// Caching for the web app's files. Hashed build files never change, so
+/// they are kept for a year; everything else (index.html above all) is
+/// checked again each time, so an upgrade is never hidden behind an old copy.
+async fn cache_static(uri: axum::http::Uri, mut res: axum::response::Response) -> axum::response::Response {
+    // A missing build file must not be answered with index.html (and then
+    // kept for a year as a script): it is simply not there.
+    let is_html = res
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    if uri.path().starts_with("/_app/") && is_html {
+        let mut nf = axum::http::StatusCode::NOT_FOUND.into_response();
+        nf.headers_mut().insert(axum::http::header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        return nf;
+    }
+    let value = if uri.path().starts_with("/_app/immutable/") && res.status().is_success() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    res.headers_mut().insert(axum::http::header::CACHE_CONTROL, HeaderValue::from_static(value));
+    res
 }
 
 fn header(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {

@@ -9,6 +9,8 @@ export type Service = {
 	icon: string | null;
 	description: string | null;
 	tags: string[];
+	/** Whether the server checks this service. */
+	checked: boolean;
 };
 export type Group = { id: string; name: string; icon: string | null; services: Service[] };
 export type Link = { id: string; name: string; url: string; host: string; icon: string | null };

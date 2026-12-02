@@ -2,6 +2,7 @@
 //! splitting into several files (`include`), the starter file, the JSON
 //! Schema for editors, and hot reload (`store`).
 
+pub mod check;
 pub mod icons;
 pub mod include;
 pub mod store;
@@ -86,6 +87,10 @@ pub struct ServiceDef {
     #[serde(default, deserialize_with = "or_empty")]
     #[schemars(with = "Option<Vec<String>>")]
     pub tags: Vec<String>,
+    /// How Yavka checks that it is up. Left out: an HTTP check of `url`
+    /// every 30 s. `false` turns checks off; an address checks that instead.
+    #[serde(default)]
+    pub check: Option<check::CheckDef>,
 }
 
 /// A bookmark: a link without a health check.
@@ -137,6 +142,10 @@ pub struct Service {
     pub icon: Option<String>,
     pub description: Option<String>,
     pub tags: Vec<String>,
+    /// Whether Yavka checks this service.
+    pub checked: bool,
+    #[serde(skip)]
+    pub check: Option<check::CheckSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -273,6 +282,11 @@ pub fn load(root: &Path) -> Load {
 fn yaml_problem(e: &serde_saphyr::Error) -> Problem {
     let mut message = UserMessageFormatter.format_message(e).into_owned();
     message = message.trim_end().to_string();
+    if message.contains("did not match any variant of untagged enum CheckDef") {
+        message = "`check` must be false, an address, or a block with type, url, expect, keyword, interval, timeout \
+                   or verify_tls."
+            .to_string();
+    }
     if !message.ends_with(['.', '?', '!']) {
         message.push('.');
     }
@@ -502,7 +516,24 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
                     id = format!("{gid}/{}-{n}", slug(&sname));
                     n += 1;
                 }
-                groups[idx].group.services.push(Service { id, name: sname, url, host, icon, description, tags });
+                let check = match check::spec(s.check.as_ref(), &url) {
+                    Ok(c) => c,
+                    Err(msg) => {
+                        errors.push(Problem::error(format!("The check of \"{sname}\": {msg}"), at(&s.name)));
+                        None
+                    }
+                };
+                groups[idx].group.services.push(Service {
+                    id,
+                    name: sname,
+                    url,
+                    host,
+                    icon,
+                    description,
+                    tags,
+                    checked: check.is_some(),
+                    check,
+                });
             }
         }
         for b in &part.def.bookmarks {

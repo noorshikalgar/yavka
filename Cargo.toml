@@ -15,8 +15,11 @@ axum = { version = "0.8", features = ["macros"] }
 axum-extra = { version = "0.10", features = ["cookie"] }
 base64 = "0.22"
 blake3 = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 glob = "0.3"
 http-body-util = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rand_core = { version = "0.6", features = ["getrandom"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
