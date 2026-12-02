@@ -14,10 +14,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use crate::config::normalize_code;
 use crate::db::{audit, now};
 use crate::error::{AppError, AppResult};
 use crate::guard::ClientIp;
+use crate::settings::normalize_code;
 use crate::state::AppState;
 use session::CurrentUser;
 

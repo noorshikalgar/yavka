@@ -2,11 +2,12 @@
 
 mod app;
 mod auth;
-mod config;
 mod db;
 mod error;
 mod guard;
+mod lab;
 mod limiter;
+mod settings;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -15,7 +16,7 @@ use std::net::SocketAddr;
 
 use tracing_subscriber::EnvFilter;
 
-use crate::config::Config;
+use crate::settings::Settings;
 use crate::state::AppState;
 
 /// `yavka healthcheck`: asks the running server for /api/health and exits 0
@@ -23,7 +24,7 @@ use crate::state::AppState;
 fn healthcheck() -> std::process::ExitCode {
     use std::io::{Read, Write};
     use std::time::Duration;
-    let port = Config::from_env().map(|c| c.bind.port()).unwrap_or(config::DEFAULT_PORT);
+    let port = Settings::from_env().map(|c| c.bind.port()).unwrap_or(settings::DEFAULT_PORT);
     let ok = (|| -> std::io::Result<bool> {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let mut stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
@@ -68,7 +69,7 @@ fn main() -> anyhow::Result<std::process::ExitCode> {
 /// `yavka reset-password [USER]`: for when the password is forgotten.
 /// Needs access to the data folder, e.g. `docker exec yavka /yavka reset-password asha`.
 async fn reset_password(user: Option<String>) -> anyhow::Result<std::process::ExitCode> {
-    let cfg = Config::from_env()?;
+    let cfg = Settings::from_env()?;
     let db = db::open(&cfg.data_dir).await?;
     match auth::reset_password(&db, user.as_deref()).await {
         Ok((username, password)) => {
@@ -88,7 +89,7 @@ async fn serve() -> anyhow::Result<()> {
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "yavka=info,tower_http=warn".into()))
         .init();
 
-    let cfg = Config::from_env()?;
+    let cfg = Settings::from_env()?;
     let db = db::open(&cfg.data_dir).await?;
 
     // Until the admin exists, setting Yavka up needs a code from this log,
@@ -104,7 +105,9 @@ async fn serve() -> anyhow::Result<()> {
     } else {
         None
     };
-    let state = AppState::new(db, cfg.clone(), setup_code);
+    let lab = std::sync::Arc::new(lab::store::LabStore::open(cfg.config_file.clone()));
+    lab.clone().watch(std::time::Duration::from_secs(2));
+    let state = AppState::new(db, cfg.clone(), lab, setup_code);
 
     match &cfg.web_dir {
         Some(dir) if !dir.join("index.html").is_file() => {

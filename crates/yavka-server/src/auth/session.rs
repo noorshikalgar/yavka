@@ -10,9 +10,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rand_core::{OsRng, RngCore};
 use sqlx::SqlitePool;
 
-use crate::config::CookieSecure;
 use crate::db::now;
 use crate::error::AppError;
+use crate::settings::CookieSecure;
 use crate::state::AppState;
 
 pub const COOKIE: &str = "yavka_session";

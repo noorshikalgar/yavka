@@ -11,6 +11,7 @@ use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 
+use crate::auth::session::CurrentUser;
 use crate::error::AppError;
 use crate::guard;
 use crate::state::AppState;
@@ -21,6 +22,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .merge(crate::auth::routes())
+        .route("/dashboard", get(dashboard))
         // Unknown API paths answer in JSON, never with the web app's HTML.
         .fallback(|| async { AppError::NotFound })
         // API answers can hold private data about the lab: never cache them.
@@ -55,6 +57,29 @@ pub fn router(state: AppState) -> Router {
 
 fn header(name: &'static str, value: &'static str) -> SetResponseHeaderLayer<HeaderValue> {
     SetResponseHeaderLayer::if_not_present(HeaderName::from_static(name), HeaderValue::from_static(value))
+}
+
+/// Everything the dashboard shows from yavka.yaml, and the file's state.
+/// Problems are for admins: they can fix the file.
+async fn dashboard(axum::extract::State(st): axum::extract::State<AppState>, user: CurrentUser) -> impl IntoResponse {
+    let s = st.lab.snapshot();
+    let config = if user.is_admin {
+        json!({
+            "file": st.lab.path().display().to_string(),
+            "loaded_at": s.loaded_at,
+            "errors": s.errors,
+            "warnings": s.warnings,
+        })
+    } else {
+        json!({ "loaded_at": s.loaded_at, "errors": [], "warnings": [] })
+    };
+    Json(json!({
+        "revision": s.revision,
+        "title": s.dashboard.title,
+        "groups": s.dashboard.groups,
+        "bookmarks": s.dashboard.bookmarks,
+        "config": config,
+    }))
 }
 
 /// Liveness for container health checks and the web app. Says nothing about the lab.

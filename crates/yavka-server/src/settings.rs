@@ -19,13 +19,15 @@ pub enum CookieSecure {
 }
 
 #[derive(Debug, Clone)]
-pub struct Config {
+pub struct Settings {
     /// Address to listen on. `YAVKA_BIND`, default `0.0.0.0:8470`.
     pub bind: SocketAddr,
     /// Where Yavka keeps its config file and database. `YAVKA_DATA_DIR`, default `./data`.
     pub data_dir: PathBuf,
     /// The built web app. `YAVKA_WEB_DIR`. When unset, only the API is served.
     pub web_dir: Option<PathBuf>,
+    /// The lab's config file. `YAVKA_CONFIG`, default `<data dir>/yavka.yaml`.
+    pub config_file: PathBuf,
     /// Extra host names Yavka answers to, besides IP addresses, `localhost`,
     /// single-word names and local-only domains. `YAVKA_ALLOWED_HOSTS`,
     /// comma-separated, `*.example.com` allowed, `*` turns the check off.
@@ -37,7 +39,7 @@ pub struct Config {
     pub cookie_secure: CookieSecure,
 }
 
-impl Config {
+impl Settings {
     pub fn from_env() -> anyhow::Result<Self> {
         Self::from_lookup(|key| std::env::var(key).ok())
     }
@@ -52,6 +54,10 @@ impl Config {
         };
         let data_dir = get("YAVKA_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("data"));
         let web_dir = get("YAVKA_WEB_DIR").filter(|v| !v.trim().is_empty()).map(PathBuf::from);
+        let config_file = get("YAVKA_CONFIG")
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join(crate::lab::FILE_NAME));
         let allowed_hosts = get("YAVKA_ALLOWED_HOSTS")
             .map(|v| v.split(',').map(|h| h.trim().to_ascii_lowercase()).filter(|h| !h.is_empty()).collect())
             .unwrap_or_default();
@@ -67,7 +73,7 @@ impl Config {
             Some("false" | "0" | "no") => CookieSecure::Never,
             Some(v) => anyhow::bail!("YAVKA_COOKIE_SECURE must be auto, true or false, got {v:?}"),
         };
-        Ok(Self { bind, data_dir, web_dir, allowed_hosts, setup_code, cookie_secure })
+        Ok(Self { bind, data_dir, web_dir, config_file, allowed_hosts, setup_code, cookie_secure })
     }
 }
 
@@ -81,9 +87,9 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    fn with(pairs: &[(&str, &str)]) -> anyhow::Result<Config> {
+    fn with(pairs: &[(&str, &str)]) -> anyhow::Result<Settings> {
         let map: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        Config::from_lookup(|k| map.get(k).cloned())
+        Settings::from_lookup(|k| map.get(k).cloned())
     }
 
     #[test]
@@ -92,6 +98,7 @@ mod tests {
         assert_eq!(c.bind.port(), DEFAULT_PORT);
         assert_eq!(c.data_dir, PathBuf::from("data"));
         assert!(c.web_dir.is_none());
+        assert_eq!(c.config_file, PathBuf::from("data").join("yavka.yaml"));
         assert!(c.allowed_hosts.is_empty());
         assert!(c.setup_code.is_none());
         assert_eq!(c.cookie_secure, CookieSecure::Auto);

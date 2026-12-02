@@ -17,7 +17,9 @@ base64 = "0.22"
 blake3 = "1"
 http-body-util = "0.1"
 rand_core = { version = "0.6", features = ["getrandom"] }
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
+serde-saphyr = "2"
 serde_json = "1"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 tempfile = "3"
@@ -27,6 +29,7 @@ tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["fs", "trace", "set-header"] }
 tracing = "0.1"
+url = "2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [profile.dev.package."*"]

@@ -7,7 +7,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::config::Config;
+use crate::settings::Settings;
 use crate::state::AppState;
 
 const CODE: &str = "TEST-CODE";
@@ -16,6 +16,7 @@ const PASS: &str = "blue tram at dusk";
 struct Harness {
     app: Router,
     state: AppState,
+    _dir: tempfile::TempDir,
 }
 
 struct Res {
@@ -37,12 +38,14 @@ impl Res {
     }
 }
 
-async fn harness_with(cfg: impl FnOnce(&mut Config)) -> Harness {
-    let mut c = Config::from_lookup(|_| None).unwrap();
+async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
+    let mut c = Settings::from_lookup(|_| None).unwrap();
     cfg(&mut c);
     let db = crate::db::open_memory().await;
-    let state = AppState::new(db, c, Some(CODE.into()));
-    Harness { app: crate::app::router(state.clone()), state }
+    let dir = tempfile::tempdir().unwrap();
+    let lab = std::sync::Arc::new(crate::lab::store::LabStore::open(dir.path().join("yavka.yaml")));
+    let state = AppState::new(db, c, lab, Some(CODE.into()));
+    Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }
 
 async fn harness() -> Harness {
