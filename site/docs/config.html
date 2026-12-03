@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The config file · Yavka docs</title>
+<meta name="description" content="How Yavka's config.yml is written: YAML basics, groups, services, bookmarks, icons and splitting the config into files, with examples.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: The config file</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html" aria-current="page">The config file</a>
+					<ol>
+						<li><a href="#yaml">YAML in five minutes</a></li>
+						<li><a href="#layout">The shape of config.yml</a></li>
+						<li><a href="#groups">Groups</a></li>
+						<li><a href="#services">Services</a></li>
+						<li><a href="#bookmarks">Bookmarks</a></li>
+						<li><a href="#icons">Icons</a></li>
+						<li><a href="#include">Split it into files</a></li>
+						<li><a href="#problems">When something is wrong</a></li>
+						<li><a href="#example">A complete example</a></li>
+					</ol>
+				</li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Configure</p>
+		<h1>The config file</h1>
+		<p class="lede"><code>config.yml</code> lists everything on your dashboard: the groups, the services in them, and your bookmarks. This page covers every part of it, with examples you can copy.</p>
+
+		<h2 id="yaml">YAML in five minutes</h2>
+		<p>The config is written in YAML, a format made to be easy to read. Five rules cover everything Yavka needs.</p>
+
+		<h3 id="yaml-keys">1. A setting is a name, a colon, a space, and a value</h3>
+		<div class="code" data-nocopy><pre><code class="yaml">title: My lab</code></pre></div>
+		<p>The space after the colon is required: <code>title:My lab</code> is not read as a setting.</p>
+
+		<h3 id="yaml-indent">2. Indentation shows what belongs to what</h3>
+		<p>Settings that belong to something sit under it, indented further. Use <b>spaces, never tabs</b>, and keep everything at one level lined up exactly. Two spaces per level is usual.</p>
+		<div class="code" data-nocopy><pre><code class="yaml">host:
+  name: pve-alpha        # belongs to host
+  network: eno1          # belongs to host too, lined up with name</code></pre></div>
+
+		<h3 id="yaml-lists">3. A dash starts each item of a list</h3>
+		<p>A dash and a space start each item. The settings of one item line up with the first setting after its dash:</p>
+		<div class="code" data-nocopy><pre><code class="yaml">services:
+  - name: Jellyfin               # first item
+    url: http://media.lan:8096   # still the first item: lined up with "name"
+  - name: Sonarr                 # second item
+    url: http://media.lan:8989</code></pre></div>
+		<p>A short list can also be written on one line, in square brackets: <code>tags: [dns, adblock]</code>.</p>
+
+		<h3 id="yaml-comments">4. A # starts a comment</h3>
+		<p>Everything after <code>#</code> (with a space before it) is ignored. Use comments for notes to yourself, or to switch a line off without deleting it.</p>
+
+		<h3 id="yaml-quotes">5. Quote values with special characters</h3>
+		<p>Most values need no quotes, addresses included. Put a value in double quotes when it starts with a special character (<code>*</code>, <code>&amp;</code>, <code>!</code>, <code>@</code>, <code>%</code>, <code>{</code>, <code>[</code>), contains <code>: </code> or <code> #</code>, or is a word YAML would read as something else, such as <code>yes</code>, <code>no</code>, <code>on</code> or <code>off</code>:</p>
+		<div class="code" data-nocopy><pre><code class="yaml">description: "Backups: nightly"   # contains ": "
+name: "#1 server"                 # starts with #</code></pre></div>
+
+		<div class="note"><p><b>The most common mistake</b> is a line indented one space too many or too few. The editor in Yavka marks the exact line; look at the line above it too, since that is often where the indentation went wrong.</p></div>
+
+		<h2 id="layout">The shape of config.yml</h2>
+		<p>The file has a few top-level settings. All of them are optional:</p>
+		<div class="table"><table>
+			<thead><tr><th>Setting</th><th>What it is</th></tr></thead>
+			<tbody>
+				<tr><td><code>title</code></td><td>The name at the top of the dashboard and in the browser tab. Default: "Your lab".</td></tr>
+				<tr><td><code>groups</code></td><td>Groups of services, shown in this order. See <a href="#groups">Groups</a>.</td></tr>
+				<tr><td><code>bookmarks</code></td><td>Plain links without checks. See <a href="#bookmarks">Bookmarks</a>.</td></tr>
+				<tr><td><code>include</code></td><td>More files to read. See <a href="#include">Split it into files</a>.</td></tr>
+				<tr><td><code>host</code></td><td>The host panel: its name, disks and network. See <a href="host.html">The host panel</a>.</td></tr>
+				<tr><td><code>docker</code></td><td>Settings for tiles from Docker labels. See <a href="docker.html#settings">Tiles from Docker</a>.</td></tr>
+			</tbody>
+		</table></div>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">title: My lab
+
+groups:
+  - name: Infrastructure
+    services:
+      - name: Proxmox VE
+        url: https://192.168.1.10:8006
+
+bookmarks:
+  - name: Router
+    url: http://192.168.1.1</code></pre></div>
+		<p>Yavka refuses settings it does not know, and says which one, so a typo such as <code>servcies</code> never goes unnoticed.</p>
+
+		<h2 id="groups">Groups</h2>
+		<p>A group is a heading on the dashboard with the services under it.</p>
+		<div class="table"><table>
+			<thead><tr><th>Setting</th><th>Required</th><th>What it is</th></tr></thead>
+			<tbody>
+				<tr><td><code>name</code></td><td>Yes</td><td>The heading, such as <code>Media</code>.</td></tr>
+				<tr><td><code>icon</code></td><td>No</td><td>An icon from the <a href="#icons">list below</a>.</td></tr>
+				<tr><td><code>services</code></td><td>No</td><td>The services in the group.</td></tr>
+			</tbody>
+		</table></div>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">groups:
+  - name: Media
+    icon: film
+    services:
+      - name: Jellyfin
+        url: http://media.lan:8096
+  - name: Network
+    icon: network
+    services:
+      - name: Pi-hole
+        url: http://dns.lan/admin</code></pre></div>
+		<p>Two groups with the same name, in one file or in <a href="#include">several</a>, are merged into one.</p>
+
+		<h2 id="services">Services</h2>
+		<p>A service is a tile: something you run, with an address you open. Yavka checks it and shows whether it is up.</p>
+		<div class="table"><table>
+			<thead><tr><th>Setting</th><th>Required</th><th>What it is</th></tr></thead>
+			<tbody>
+				<tr><td><code>name</code></td><td>Yes</td><td>The name on the tile. Unique within its group.</td></tr>
+				<tr><td><code>url</code></td><td>Yes</td><td>Its address, starting with <code>http://</code> or <code>https://</code>. The tile opens it, and the health check asks it.</td></tr>
+				<tr><td><code>description</code></td><td>No</td><td>One short line under the name.</td></tr>
+				<tr><td><code>icon</code></td><td>No</td><td>An icon from the <a href="#icons">list below</a>. Left out, Yavka picks one from the name: <code>jellyfin</code> gets a film, <code>pihole</code> a shield.</td></tr>
+				<tr><td><code>tags</code></td><td>No</td><td>Extra words to find it by in search (<kbd>/</kbd> on the dashboard).</td></tr>
+				<tr><td><code>check</code></td><td>No</td><td>How it is checked. Left out: Yavka asks <code>url</code> every 30 seconds. See <a href="checks.html">Health checks</a>.</td></tr>
+				<tr><td><code>widget</code></td><td>No</td><td>Live numbers from the app on its tile. See <a href="widgets.html">Widgets and keys</a>.</td></tr>
+			</tbody>
+		</table></div>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Nextcloud
+        url: https://cloud.lan
+        description: Files and calendars
+        icon: cloud
+        tags: [files, sync, calendar]
+        check: https://cloud.lan/status.php     # check this address instead
+      - name: Sonarr
+        url: http://media.lan:8989
+        widget:                                 # numbers from Sonarr on the tile
+          type: sonarr
+          key: ${SONARR_KEY}</code></pre></div>
+		<p>The tile's address can be anything your browser reaches: an IP and port, a <code>.lan</code> name, or a domain behind your reverse proxy. The check runs <b>from the Yavka server</b>, so the address must work from there too. If it does not (for example a name only your laptop knows), give the check its own address with <code>check:</code>.</p>
+
+		<h2 id="bookmarks">Bookmarks</h2>
+		<p>Bookmarks are plain links in their own row: your router, the ISP's status page, documentation. Yavka does not check them.</p>
+		<div class="table"><table>
+			<thead><tr><th>Setting</th><th>Required</th><th>What it is</th></tr></thead>
+			<tbody>
+				<tr><td><code>name</code></td><td>Yes</td><td>The link's text.</td></tr>
+				<tr><td><code>url</code></td><td>Yes</td><td>Where it goes.</td></tr>
+				<tr><td><code>icon</code></td><td>No</td><td>An icon from the <a href="#icons">list below</a>.</td></tr>
+			</tbody>
+		</table></div>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">bookmarks:
+  - name: Router
+    url: http://192.168.1.1
+    icon: router
+  - name: Yavka docs
+    url: https://noorshikalgar.github.io/yavka/docs/
+    icon: book-open</code></pre></div>
+
+		<h2 id="icons">Icons</h2>
+		<p>Icons come from <a href="https://lucide.dev/icons/">Lucide</a>. Yavka carries these, so they work without an internet connection. Write the name exactly as shown:</p>
+		<ul class="icons">
+			<li>activity</li><li>archive</li><li>bell</li><li>book</li><li>book-open</li><li>bookmark</li><li>bot</li><li>box</li><li>boxes</li><li>brain</li><li>briefcase</li><li>calendar</li><li>camera</li><li>chart-bar</li><li>chart-line</li><li>chart-pie</li><li>clapperboard</li><li>clock</li><li>cloud</li><li>cloud-download</li><li>code</li><li>cog</li><li>container</li><li>cpu</li><li>database</li><li>disc</li><li>download</li><li>file</li><li>file-text</li><li>film</li><li>flame</li><li>folder</li><li>gamepad-2</li><li>gauge</li><li>git-branch</li><li>globe</li><li>hard-drive</li><li>headphones</li><li>heart-pulse</li><li>house</li><li>image</li><li>inbox</li><li>key-round</li><li>layers</li><li>layout-dashboard</li><li>library</li><li>lightbulb</li><li>link</li><li>lock</li><li>mail</li><li>map</li><li>message-circle</li><li>monitor</li><li>music</li><li>network</li><li>newspaper</li><li>notebook</li><li>package</li><li>palette</li><li>phone</li><li>printer</li><li>radar</li><li>radio</li><li>receipt</li><li>router</li><li>rss</li><li>satellite-dish</li><li>search</li><li>server</li><li>settings</li><li>shield</li><li>shield-check</li><li>shopping-cart</li><li>smartphone</li><li>sparkles</li><li>square-terminal</li><li>terminal</li><li>thermometer</li><li>ticket</li><li>timer</li><li>tv</li><li>users</li><li>video</li><li>wallet</li><li>wifi</li><li>wrench</li><li>zap</li>
+		</ul>
+		<p>A name Yavka does not have is a warning, not an error: the tile gets its usual icon, and the warning suggests the closest name it has.</p>
+
+		<h2 id="include">Split it into files</h2>
+		<p>As the lab grows, keep each part in its own file and list them under <code>include</code>. Paths are relative to the file that includes them, and may use <code>*</code> to match many files. All files must stay inside the config folder.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">title: My lab
+include:
+  - lab/network.yaml
+  - lab/media/*.yaml        # every .yaml file in lab/media</code></pre></div>
+		<div class="code"><div class="file">lab/media/jellyfin.yaml</div><pre><code class="yaml">groups:
+  - name: Media
+    services:
+      - name: Jellyfin
+        url: http://media.lan:8096</code></pre></div>
+		<div class="code"><div class="file">lab/media/sonarr.yaml</div><pre><code class="yaml">groups:
+  - name: Media              # same name: merged with the Media group above
+    services:
+      - name: Sonarr
+        url: http://media.lan:8989</code></pre></div>
+		<p>An included file holds <code>groups</code>, <code>bookmarks</code> and more <code>include</code>s. Files matched by one <code>*</code> are read in name order. The browser editor can open every file the config includes; its <b>Add a service</b> form writes into the file that is open.</p>
+		<p>When a group is in several files, give it its <code>icon</code> in one of them only.</p>
+
+		<h2 id="problems">When something is wrong</h2>
+		<p>Yavka reloads a moment after any config file is saved. If it cannot read the new version:</p>
+		<ul>
+			<li>the dashboard keeps showing <b>the last version that worked</b>, so a typo never empties it;</li>
+			<li>a banner says what is wrong, in which file and on which line, and links to that line in the editor;</li>
+			<li>the browser editor will not save a version with errors in the first place.</li>
+		</ul>
+		<p><b>Warnings</b>, such as an unknown icon or a key written straight into the file, do not stop the config from loading. Admins see them in the config panel.</p>
+
+		<h2 id="example">A complete example</h2>
+		<p>A small lab with most of the options in use. Change the addresses to your own.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">title: Home lab
+
+groups:
+  - name: Infrastructure
+    icon: server
+    services:
+      - name: Proxmox VE
+        url: https://192.168.1.10:8006
+        description: Hypervisor
+        widget:
+          type: proxmox
+          key: ${PROXMOX_KEY}
+      - name: TrueNAS
+        url: https://nas.lan
+        widget:
+          type: truenas
+          key: ${TRUENAS_KEY}
+
+  - name: Network
+    icon: network
+    services:
+      - name: AdGuard Home
+        url: http://192.168.1.2
+        tags: [dns, adblock]
+        widget:
+          type: adguard
+          username: admin
+          password: ${ADGUARD_PASSWORD}
+      - name: Database
+        url: http://192.168.1.30
+        check:
+          type: tcp
+          url: 192.168.1.30:5432
+
+  - name: Media
+    icon: film
+    services:
+      - name: Jellyfin
+        url: http://media.lan:8096
+        widget:
+          type: jellyfin
+          key: ${JELLYFIN_KEY}
+      - name: Sonarr
+        url: http://media.lan:8989
+        widget:
+          type: sonarr
+          key: ${SONARR_KEY}
+      - name: Radarr
+        url: http://media.lan:7878
+        widget:
+          type: radarr
+          key: ${RADARR_KEY}
+
+bookmarks:
+  - name: Router
+    url: http://192.168.1.1
+    icon: router
+
+host:
+  name: pve-alpha</code></pre></div>
+		<p>Each <code>${NAME}</code> is a key Yavka reads from its environment. <a href="widgets.html#keys">Widgets and keys</a> shows how to set them.</p>
+
+		<nav class="pager" aria-label="Previous and next page">
+			<a href="./"><small>Previous</small>Getting started</a>
+			<a class="next" href="checks.html"><small>Next</small>Health checks</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

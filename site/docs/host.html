@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The host panel · Yavka docs</title>
+<meta name="description" content="Show the CPU, memory, temperature, disks and network of the machine Yavka runs on, and how to mount the host's network and extra disks in Docker.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: The host panel</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html" aria-current="page">The host panel</a>
+					<ol>
+						<li><a href="#shows">What it shows</a></li>
+						<li><a href="#network">The host's network</a></li>
+						<li><a href="#disks">More disks</a></li>
+						<li><a href="#settings">Settings</a></li>
+					</ol>
+				</li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Configure</p>
+		<h1>The host panel</h1>
+		<p class="lede">A panel beside the tiles shows the machine Yavka runs on: CPU, memory, temperature, disks and network. In Docker most of it works with no setup.</p>
+
+		<h2 id="shows">What it shows</h2>
+		<p>It updates every 5 seconds and keeps 15 minutes of network history. Bars turn amber at 80% CPU, 85% memory or disk use, and 80 °C.</p>
+		<div class="table"><table>
+			<thead><tr><th>Part</th><th>In Docker, with no setup</th></tr></thead>
+			<tbody>
+				<tr><td>CPU, load, memory, uptime</td><td>The host's: a container sees these as they are.</td></tr>
+				<tr><td>Temperature</td><td>The host's CPU temperature, when the host has a sensor Linux can read.</td></tr>
+				<tr><td>Disk</td><td>The disk holding Yavka's data folder. <a href="#disks">Add more</a>.</td></tr>
+				<tr><td>Network</td><td>Only the container's own traffic. <a href="#network">Show the host's</a>.</td></tr>
+			</tbody>
+		</table></div>
+		<p>The panel reads Linux's <code>/proc</code> and <code>/sys</code>, so it shows real numbers when Yavka runs on Linux, which includes Docker anywhere.</p>
+
+		<h2 id="network">The host's network</h2>
+		<p>A container sees only its own network traffic. To show the host's, mount the host's <code>/proc</code> read-only and tell Yavka where it is:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    # ...
+    volumes:
+      - yavka-config:/config
+      - yavka-data:/data
+      - /proc:/host/proc:ro
+    environment:
+      YAVKA_HOST_PROC: /host/proc</code></pre></div>
+		<p>Yavka then shows the busiest real interface, skipping Docker's own (<code>docker0</code>, <code>br-…</code>, <code>veth…</code>) and loopback. To pick one yourself, set <code>host.network</code>.</p>
+
+		<h2 id="disks">More disks</h2>
+		<p>Mount each disk you want to see, read-only, anywhere inside the container. Then list them in <code>config.yml</code>:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">    volumes:
+      - /mnt/tank:/host/disks/tank:ro
+      - /mnt/backup:/host/disks/backup:ro</code></pre></div>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">host:
+  disks:
+    - {name: Tank, path: /host/disks/tank}
+    - {name: Backup, path: /host/disks/backup}
+    - /data                                 # just a path: named after its last folder, "data"</code></pre></div>
+		<p>Paths must be full paths, starting with <code>/</code>. A disk is shown by its size and use, read from any folder on it, so mounting the top folder of each disk is enough. Listing disks replaces the default one; add <code>/data</code> to keep it.</p>
+
+		<h2 id="settings">Settings</h2>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">host:
+  name: pve-alpha        # the name on the panel; default "This server"
+  network: eno1          # the interface to show; default the busiest real one
+  disks:
+    - {name: Tank, path: /host/disks/tank}
+  # show: false          # hide the panel</code></pre></div>
+		<div class="table"><table>
+			<thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>name</code></td><td>"This server"</td><td>The name at the top of the panel.</td></tr>
+				<tr><td><code>disks</code></td><td>the disk of <code>/data</code></td><td>Disks to show: a path, or a name and a path.</td></tr>
+				<tr><td><code>network</code></td><td>the busiest real interface</td><td>The network interface to show, such as <code>eno1</code> or <code>eth0</code>.</td></tr>
+				<tr><td><code>show</code></td><td><code>true</code></td><td><code>false</code> hides the panel.</td></tr>
+			</tbody>
+		</table></div>
+		<p>Two environment variables move where Yavka reads from, for when you mount them elsewhere: <code>YAVKA_HOST_PROC</code> (default <code>/proc</code>) and <code>YAVKA_HOST_SYS</code> (default <code>/sys</code>, used for temperatures).</p>
+
+		<nav class="pager" aria-label="Previous and next page">
+			<a href="docker.html"><small>Previous</small>Tiles from Docker</a>
+			<a class="next" href="running.html"><small>Next</small>Running Yavka</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

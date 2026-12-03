@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health checks · Yavka docs</title>
+<meta name="description" content="How Yavka decides a service is up, down or slow, and how to check another address, a port, a keyword or a Docker container.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: Health checks</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html" aria-current="page">Health checks</a>
+					<ol>
+						<li><a href="#how">How a check works</a></li>
+						<li><a href="#states">Up, down and slow</a></li>
+						<li><a href="#forms">Three ways to write it</a></li>
+						<li><a href="#options">All the options</a></li>
+						<li><a href="#examples">Examples</a></li>
+					</ol>
+				</li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Configure</p>
+		<h1>Health checks</h1>
+		<p class="lede">Every service is checked from the Yavka server, so the dashboard shows the truth even when your own browser is far away. Most services need no settings at all.</p>
+
+		<h2 id="how">How a check works</h2>
+		<p>By default, every 30 seconds, Yavka sends an HTTP <code>GET</code> to the service's <code>url</code> and waits up to 5 seconds for an answer.</p>
+		<ul>
+			<li><b>Any answer with code 200 to 399, 401 or 403 counts as online.</b> A login page (401, 403) still means the service is running.</li>
+			<li><b>TLS certificates are not verified</b> unless you ask. Homelabs often use self-signed certificates, and a check sends no secrets.</li>
+			<li>Each tile shows the last 24 hours of response times and the uptime over 7 days. Every change between up and down goes into the activity log.</li>
+		</ul>
+		<div class="note"><p><b>The check runs on the server, not in your browser.</b> The address must work from where Yavka runs. Inside Docker, <code>localhost</code> means the Yavka container itself, not the host: use the host's IP address or name instead.</p></div>
+
+		<h2 id="states">Up, down and slow</h2>
+		<div class="table"><table>
+			<thead><tr><th>The tile says</th><th>When</th></tr></thead>
+			<tbody>
+				<tr><td><b>Online</b></td><td>The last check passed.</td></tr>
+				<tr><td><b>Down</b></td><td><b>Two checks in a row</b> failed. One failed check alone changes nothing, so a single glitch does not flap the tile.</td></tr>
+				<tr><td><b>Slow</b></td><td>It answered, but in more than 3 times its usual time (the median over 24 hours) <b>and</b> in more than 500 ms.</td></tr>
+				<tr><td><b>Checking</b></td><td>No result yet: just after Yavka starts, or after the service was added.</td></tr>
+				<tr><td><b>Not checked</b></td><td>The service has <code>check: false</code>.</td></tr>
+			</tbody>
+		</table></div>
+		<p>The headline at the top of the dashboard counts what needs a look, and <b>Only problems</b> (or the <kbd>P</kbd> key) hides everything that is fine.</p>
+
+		<h2 id="forms">Three ways to write it</h2>
+		<p><code>check</code> on a service takes one of three forms:</p>
+		<div class="code" data-nocopy><pre><code class="yaml">check: false                          # 1. don't check this service
+
+check: https://cloud.lan/status.php   # 2. check this address instead of url
+
+check:                                # 3. all the options
+  type: http
+  expect: [200-299]
+  keyword: Paperless
+  interval: 1m</code></pre></div>
+		<p>Leaving <code>check</code> out is the same as the default check of <code>url</code>.</p>
+
+		<h2 id="options">All the options</h2>
+		<div class="table"><table>
+			<thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>type</code></td><td><code>http</code></td><td><code>http</code>: ask an address. <code>tcp</code>: only see whether a port accepts a connection. <code>container</code>: ask Docker whether a container is running and healthy.</td></tr>
+				<tr><td><code>url</code></td><td>the service's <code>url</code></td><td>For <code>http</code>: the address to ask. For <code>tcp</code>: <code>host:port</code>, such as <code>db.lan:5432</code>.</td></tr>
+				<tr><td><code>container</code></td><td>none</td><td>For <code>container</code>: the container's name. Needs <a href="docker.html#access">Docker access</a>.</td></tr>
+				<tr><td><code>expect</code></td><td><code>[200-399, 401, 403]</code></td><td>HTTP codes that mean up: numbers, or ranges like <code>200-299</code>.</td></tr>
+				<tr><td><code>keyword</code></td><td>none</td><td>Text the answer must contain (in its first 256 KB). Use it when an app answers 200 even when it is broken.</td></tr>
+				<tr><td><code>interval</code></td><td><code>30s</code></td><td>How often: <code>10s</code> to <code>1h</code>, written like <code>45s</code>, <code>2m</code> or <code>1h</code>.</td></tr>
+				<tr><td><code>timeout</code></td><td><code>5s</code></td><td>How long to wait for an answer: <code>1s</code> to <code>30s</code>.</td></tr>
+				<tr><td><code>verify_tls</code></td><td><code>false</code></td><td><code>true</code> also checks the TLS certificate: an expired or self-signed one then counts as down.</td></tr>
+			</tbody>
+		</table></div>
+
+		<h2 id="examples">Examples</h2>
+
+		<h3 id="ex-health">A health endpoint</h3>
+		<p>The tile opens the app; the check asks its health address.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Nextcloud
+        url: https://cloud.lan
+        check: https://cloud.lan/status.php</code></pre></div>
+
+		<h3 id="ex-keyword">A page that must contain a word</h3>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Paperless
+        url: http://docs.lan
+        check:
+          expect: [200-299]       # only 2xx counts, not a redirect to the login
+          keyword: Paperless
+          interval: 1m
+          timeout: 10s</code></pre></div>
+
+		<h3 id="ex-tcp">A port: databases, game servers, SSH</h3>
+		<p>For anything that does not speak HTTP. The tile can still link to an admin page.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: PostgreSQL
+        url: http://192.168.1.30:8081      # e.g. its web admin
+        icon: database
+        check:
+          type: tcp
+          url: 192.168.1.30:5432</code></pre></div>
+
+		<h3 id="ex-container">A Docker container</h3>
+		<p>Asks Docker whether the container is running, and healthy if it has a health check of its own. Useful for apps without a web page, or ones that only listen inside a Docker network. Needs <code>YAVKA_DOCKER</code>: see <a href="docker.html#access">Tiles from Docker</a>.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Immich
+        url: https://photos.lan
+        check:
+          type: container
+          container: immich_server</code></pre></div>
+
+		<h3 id="ex-tls">A public site, with its certificate checked</h3>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Blog
+        url: https://blog.example.com
+        check:
+          verify_tls: true
+          interval: 5m</code></pre></div>
+
+		<h3 id="ex-off">No check at all</h3>
+		<p>For a link that is not a service, such as a printer's page that sleeps at night.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Printer
+        url: http://printer.lan
+        icon: printer
+        check: false</code></pre></div>
+
+		<nav class="pager" aria-label="Previous and next page">
+			<a href="config.html"><small>Previous</small>The config file</a>
+			<a class="next" href="widgets.html"><small>Next</small>Widgets and keys</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

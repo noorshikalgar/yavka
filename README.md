@@ -1,12 +1,37 @@
-<p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="The Yavka dashboard: a headline saying what needs a look, four summary numbers, a radar of every checked service, and tiles with live numbers from Jellyfin, Sonarr, Pi-hole, Proxmox and TrueNAS." width="900">
-</p>
+<div align="center">
 
-# Yavka
+<img src="docs/brand/mark.svg" width="88" height="88" alt="Yavka logo">
 
-A self-hosted homepage for your homelab, with the calm of a spy's operations console.
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.png">
+  <img src="docs/brand/wordmark-light.png" alt="Yavka" height="44">
+</picture>
+</h1>
 
-*Yavka* is old Russian spy slang for a safe house: the place where you check in.
+**Your homelab, at a glance.**
+
+A self-hosted homepage for the services you run at home: live health checks, numbers from your apps, the host's vitals, and a config you keep in git. One 19 MB image.
+
+[![Release](https://img.shields.io/github/v/tag/noorshikalgar/yavka?label=release&color=d7a85d)](CHANGELOG.md)
+[![CI](https://github.com/noorshikalgar/yavka/actions/workflows/ci.yml/badge.svg)](https://github.com/noorshikalgar/yavka/actions/workflows/ci.yml)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-d7a85d)](LICENSE)
+[![Image](https://img.shields.io/badge/image-ghcr.io-2496ed?logo=docker&logoColor=white)](https://github.com/noorshikalgar/yavka/pkgs/container/yavka)
+![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555)
+![Rust](https://img.shields.io/badge/server-Rust-b7410e)
+![SvelteKit](https://img.shields.io/badge/web-SvelteKit-ff3e00)
+
+[Website](https://noorshikalgar.github.io/yavka/) · [Docs](https://noorshikalgar.github.io/yavka/docs/) · [Features](#features) · [Install](#install) · [Configure](#your-lab-configyml) · [Backups](#backups) · [Security](#security) · [Changelog](CHANGELOG.md)
+
+<br>
+
+<img src="docs/screenshots/mac-dashboard.webp" alt="The Yavka dashboard in a browser window: a headline saying one service, Nextcloud, needs a look, four summary numbers, a radar of every checked service, and tiles with live numbers from Jellyfin, Sonarr and Radarr." width="900">
+
+</div>
+
+## Features
+
+*Yavka* is old Russian spy slang for a safe house: the place where you check in. It has the calm of a spy's operations console.
 
 - **Live health checks.** HTTP, TCP or container checks run on the server, with 24 hours of history on every tile. A service is down after two misses in a row, so one glitch does not flap it.
 - **Numbers from your apps.** Proxmox, TrueNAS, Pi-hole, AdGuard Home, Portainer, Jellyfin, Sonarr, Radarr, Uptime Kuma and Home Assistant. The server reads them; API keys never reach the browser.
@@ -19,10 +44,12 @@ A self-hosted homepage for your homelab, with the calm of a spy's operations con
 
 | | |
 |---|---|
-| ![The config editor reviewing a change before saving](docs/screenshots/editor.png) | ![The dashboard in the Black Metal theme](docs/screenshots/black-metal.png) |
+| ![The config editor reviewing a change before saving](docs/screenshots/mac-editor.webp) | ![The dashboard in the Black Metal theme](docs/screenshots/mac-black-metal.webp) |
 | The config editor: review the diff, then save. | The Black Metal theme. |
 
 ## Install
+
+The [docs](https://noorshikalgar.github.io/yavka/docs/) walk through every step, for Compose, Portainer and `docker run`.
 
 With Docker:
 
@@ -57,6 +84,10 @@ Everything on the dashboard comes from one file, `config.yml` (or `config.yaml`)
 |---|---|
 | Docker | `/config` inside the container (a volume, or a folder of yours mounted there) |
 | Natively | `~/.config/yavka` (`$XDG_CONFIG_HOME/yavka`; `%APPDATA%\yavka` on Windows) |
+
+**The easiest way to edit it is in the browser:** sign in as the admin, open the account menu and choose **Edit the config** (see [Editing the config in the browser](#editing-the-config-in-the-browser)). That works however you installed Yavka, Portainer included, with no access to the server's files. To edit the file in your own editor or keep it in git, mount a folder of yours as `/config` instead of the volume; Yavka runs as user 10001, so either make the folder writable for it or set `user:` to your own ids (see [deploy/docker-compose.yml](deploy/docker-compose.yml)).
+
+The [docs](https://noorshikalgar.github.io/yavka/docs/config.html) explain the YAML rules and every setting, with examples.
 
 On first start Yavka writes a starter `config.yml` with commented examples, and `config.schema.json` next to it. With VS Code's YAML extension, that gives you completion and checks as you type. Yavka reloads a moment after you save; if something is wrong, the dashboard says which file and line, and keeps showing the last version that worked.
 
@@ -142,15 +173,36 @@ By default HTTP codes 200-399, 401 and 403 count as up, since an answer at all m
 
 A service can show a few numbers from the app's own API on its tile: the download queue, blocked queries, running VMs. Yavka's server reads them; the browser only gets the numbers, never the keys.
 
+A widget goes under a service, indented like its other settings:
+
 ```yaml
-- name: Sonarr
-  url: http://sonarr.lan:8989
-  widget:
-    type: sonarr
-    key: ${SONARR_KEY}      # read from the environment variable SONARR_KEY
+# config.yml
+groups:
+  - name: Media
+    services:
+      - name: Radarr
+        url: http://192.168.1.20:7878
+        widget:
+          type: radarr
+          key: ${RADARR_KEY}      # read from Yavka's environment variable RADARR_KEY
 ```
 
-Write keys and passwords as `${NAME}`, and set `NAME` where Yavka runs (`environment:` in compose). With Docker secrets, set `NAME_FILE` to the secret's path instead (`SONARR_KEY_FILE: /run/secrets/sonarr_key`); the file is read each time, so a new key needs no restart. A key written straight into the file works too, but Yavka warns about it: anyone who can read the file can read the key.
+A key takes two sides: `${NAME}` in `config.yml` says which variable to read, and the variable itself is set **on Yavka's container**. You choose the names (letters, digits and `_`). `${NAME}` works in `key`, `password` and `username`, and must be the whole value.
+
+```yaml
+# docker-compose.yml
+services:
+  yavka:
+    environment:
+      RADARR_KEY: 8b1e4d7a2c9f0e3b6a5d8c1f4e7b0a2d
+      ADGUARD_PASSWORD: your-adguard-password
+```
+
+**In Portainer it takes two steps.** A variable added below the stack editor only fills in `${...}` inside the stack file; it reaches Yavka only when the stack file also lists it under `environment:` (as `RADARR_KEY: ${RADARR_KEY:-}`). [deploy/portainer-stack.yml](deploy/portainer-stack.yml) has a line ready for each widget: remove its `#`, then update the stack.
+
+With Docker secrets, set `NAME_FILE` to the secret's path instead (`RADARR_KEY_FILE: /run/secrets/radarr_key`); the file is read each time, so a new key needs no restart. A key written straight into `config.yml` works too, but Yavka warns about it: anyone who can read the file can read the key.
+
+The [widget docs](https://noorshikalgar.github.io/yavka/docs/widgets.html) have a full example for every app, and where to find each key.
 
 Every widget takes `url` (when the API is somewhere other than the service's `url`), `verify_tls: true` (to check the certificate; off by default) and `interval` (how often to read it, 10s to 1h, default 30s). When an app cannot be read, the tile keeps its last numbers, greyed out, and says why. Admins see the reason in full; everyone else sees only that it failed.
 
@@ -159,7 +211,7 @@ Every widget takes `url` (when the API is somewhere other than the service's `ur
 | `sonarr`, `radarr` | queue, missing, health warnings | `key`: Settings, General, API Key |
 | `jellyfin` | playing now, movies, series, episodes | `key`: Dashboard, API Keys |
 | `pihole` | queries, blocked, share blocked, clients (or "Blocking off") | `password`: the web password or an app password. Pi-hole 5: the API token. None if Pi-hole has no password |
-| `adguard` | queries, blocked, share blocked, answer time (or "Protection off") | `username` and `password`, if AdGuard Home has them |
+| `adguard` | queries, blocked, share blocked, answer time (or "Protection off") | `username` (written in the file, or `${NAME}`) and `password`, if AdGuard Home has a login |
 | `portainer` | running and stopped containers, unhealthy ones, stacks, over all environments | `key`: My account, Access tokens |
 | `uptimekuma` | monitors up, down, pending or in maintenance on a status page, its 24-hour uptime | `slug`: the status page's (no key: the page is public) |
 | `homeassistant` | up to 4 entities you list in `entities:` (or the version) | `key`: a long-lived access token (your profile, Security) |
@@ -366,7 +418,7 @@ Docker:
 
 ```sh
 docker build -f deploy/Dockerfile -t yavka .
-docker compose -f deploy/docker-compose.yml up -d
+docker run --rm -p 8470:8470 yavka
 # both architectures; the server is cross-compiled, nothing is emulated
 docker buildx build -f deploy/Dockerfile --platform linux/amd64,linux/arm64 -t yavka .
 ```

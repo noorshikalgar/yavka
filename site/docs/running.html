@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running Yavka · Yavka docs</title>
+<meta name="description" content="Yavka's environment variables, a domain name behind a reverse proxy, backups and restores, updates and a lost password.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: Running Yavka</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html" aria-current="page">Running Yavka</a>
+					<ol>
+						<li><a href="#env">Environment variables</a></li>
+						<li><a href="#domain">A domain name</a></li>
+						<li><a href="#backup">Backups</a></li>
+						<li><a href="#restore">Restore</a></li>
+						<li><a href="#update">Updating</a></li>
+						<li><a href="#password">Forgot the password</a></li>
+						<li><a href="#commands">Commands</a></li>
+					</ol>
+				</li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Operate</p>
+		<h1>Running Yavka</h1>
+		<p class="lede">Settings that are not in <code>config.yml</code>, reaching Yavka by a domain name, and keeping it safe: backups, restores, updates and a lost password.</p>
+
+		<h2 id="env">Environment variables</h2>
+		<p>Yavka's own settings come from environment variables on its container. All are optional.</p>
+		<div class="table"><table>
+			<thead><tr><th>Variable</th><th>Default</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>YAVKA_SETUP_CODE</code></td><td>made up, and printed in the log</td><td>The code for creating the first account: 8 or more letters or digits.</td></tr>
+				<tr><td><code>YAVKA_ALLOWED_HOSTS</code></td><td>none</td><td>Extra names Yavka answers to, separated by commas: <code>yavka.example.com</code>, or <code>*.example.com</code>. See <a href="#domain">A domain name</a>.</td></tr>
+				<tr><td><code>YAVKA_COOKIE_SECURE</code></td><td><code>auto</code></td><td><code>auto</code> marks the sign-in cookie Secure when your proxy says the page came over HTTPS. <code>true</code> or <code>false</code> to force it.</td></tr>
+				<tr><td><code>YAVKA_DOCKER</code></td><td>off</td><td>Docker's API, for <a href="docker.html">tiles from Docker</a>: <code>tcp://docker-proxy:2375</code> or <code>unix:///var/run/docker.sock</code>.</td></tr>
+				<tr><td><code>YAVKA_HOST_PROC</code></td><td><code>/proc</code></td><td>Where to read the host's <code>/proc</code>; <code>/host/proc</code> when you <a href="host.html#network">mount it</a>.</td></tr>
+				<tr><td><code>YAVKA_HOST_SYS</code></td><td><code>/sys</code></td><td>Where to read the host's <code>/sys</code>, for temperatures.</td></tr>
+				<tr><td><code>YAVKA_BIND</code></td><td><code>0.0.0.0:8470</code></td><td>The address and port Yavka listens on inside the container. To use another port on the host, change the port mapping instead (<code>"8080:8470"</code>).</td></tr>
+				<tr><td><code>YAVKA_CONFIG_DIR</code></td><td><code>/config</code></td><td>The folder with <code>config.yml</code>.</td></tr>
+				<tr><td><code>YAVKA_DATA_DIR</code></td><td><code>/data</code></td><td>The folder with the database.</td></tr>
+				<tr><td><code>RUST_LOG</code></td><td><code>yavka=info,tower_http=warn</code></td><td>How much goes into the log. <code>yavka=debug</code> for more.</td></tr>
+				<tr><td>Your widget keys</td><td></td><td>Any names you choose, read in <code>config.yml</code> as <code>${NAME}</code>. See <a href="widgets.html#keys">Widgets and keys</a>.</td></tr>
+			</tbody>
+		</table></div>
+
+		<h2 id="domain">A domain name</h2>
+		<p>Out of the box, Yavka answers to IP addresses, <code>localhost</code>, single-word names (<code>homelab</code>) and local-only domains: <code>.lan</code>, <code>.local</code>, <code>.home</code>, <code>.home.arpa</code> and <code>.internal</code>. Requests for any other name are refused. This protects your lab from DNS rebinding, where a website you visit tries to reach Yavka through your own browser.</p>
+		<p>To open Yavka by another name, such as <code>yavka.example.com</code> behind a reverse proxy, add the name:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">    environment:
+      YAVKA_ALLOWED_HOSTS: yavka.example.com</code></pre></div>
+		<p>The proxy must pass on the original <code>Host</code>, and <code>X-Forwarded-Proto</code> so Yavka knows the page came over HTTPS. Caddy does both by itself:</p>
+		<div class="code"><div class="file">Caddyfile</div><pre><code class="sh">yavka.example.com {
+	reverse_proxy 192.168.1.20:8470
+}</code></pre></div>
+		<p>With nginx, also turn buffering off, so live updates arrive at once:</p>
+		<div class="code"><div class="file">nginx</div><pre><code class="sh">location / {
+    proxy_pass http://192.168.1.20:8470;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;          # live updates (server-sent events)
+    proxy_read_timeout 1h;
+}</code></pre></div>
+		<p>Traefik and Nginx Proxy Manager pass the right headers by default; add the name to <code>YAVKA_ALLOWED_HOSTS</code>. If the dashboard only updates when you reload it, the proxy is holding back the live updates: turn its buffering off, as in the nginx example.</p>
+		<p>Times on the dashboard are shown in your browser's time zone, so Yavka needs no <code>TZ</code> setting. Backup folder names use UTC.</p>
+
+		<h2 id="backup">Backups</h2>
+		<p>Everything Yavka keeps is in two places: the config folder (<code>/config</code>) and the database (<code>/data/yavka.db</code>: the account, check history, activity and the editor's saved versions). One command copies both, safely, while Yavka runs:</p>
+		<div class="code"><pre><code class="sh">docker exec yavka /yavka backup
+# Backed up to /data/backups/yavka-20261203-071500</code></pre></div>
+		<p>The backup is a folder holding <code>yavka.db</code> and <code>config/</code>. It is inside the data volume, so a lost volume takes it too: copy it off the machine as well.</p>
+		<div class="code"><pre><code class="sh">docker cp yavka:/data/backups/yavka-20261203-071500 ./</code></pre></div>
+		<p>Or mount a folder for backups and write there directly:</p>
+		<div class="code"><pre><code class="sh">docker exec yavka /yavka backup /backups     # with a folder mounted at /backups</code></pre></div>
+		<p>To back up every night, add the first command to the host's crontab:</p>
+		<div class="code"><pre><code class="sh">0 3 * * * docker exec yavka /yavka backup</code></pre></div>
+
+		<h2 id="restore">Restore</h2>
+		<p>Stop Yavka, then restore from a one-off container that shares its volumes:</p>
+		<div class="code"><pre><code class="sh">docker stop yavka
+docker run --rm --volumes-from yavka -v "$PWD:/backup:ro" --entrypoint /yavka \
+  ghcr.io/noorshikalgar/yavka:latest restore /backup/yavka-20261203-071500
+docker start yavka</code></pre></div>
+		<ul>
+			<li>The restore checks the backup first, and refuses one that is damaged or not Yavka's.</li>
+			<li>It saves what was there before as <code>/data/backups/before-restore-…</code>, so a restore can itself be undone the same way.</li>
+			<li>The config folder becomes exactly the backup's.</li>
+			<li>It refuses to run while Yavka is running.</li>
+		</ul>
+
+		<h2 id="update">Updating</h2>
+		<p>Take a <a href="#backup">backup</a> first, then:</p>
+		<div class="tabs" role="tablist" aria-label="How you run Yavka">
+			<button role="tab" id="t-compose" aria-controls="p-compose" aria-selected="true">Docker Compose</button>
+			<button role="tab" id="t-portainer" aria-controls="p-portainer" aria-selected="false" tabindex="-1">Portainer</button>
+			<button role="tab" id="t-run" aria-controls="p-run" aria-selected="false" tabindex="-1">docker run</button>
+		</div>
+		<div role="tabpanel" id="p-compose" aria-labelledby="t-compose">
+			<div class="code"><pre><code class="sh">docker compose pull
+docker compose up -d</code></pre></div>
+		</div>
+		<div role="tabpanel" id="p-portainer" aria-labelledby="t-portainer" hidden>
+			<p>Open the stack, click <b>Update the stack</b>, turn on <b>Re-pull image and redeploy</b>, and confirm.</p>
+		</div>
+		<div role="tabpanel" id="p-run" aria-labelledby="t-run" hidden>
+			<div class="code"><pre><code class="sh">docker pull ghcr.io/noorshikalgar/yavka:latest
+docker rm -f yavka
+# then the same docker run command as before</code></pre></div>
+		</div>
+		<p>The config and data live in the volumes, so nothing is lost. <code>:latest</code> follows every release; to choose when you move up, use a version tag instead, such as <code>ghcr.io/noorshikalgar/yavka:0.1</code>. What changed is in the <a href="https://github.com/noorshikalgar/yavka/blob/main/CHANGELOG.md">changelog</a>.</p>
+
+		<h2 id="password">Forgot the password</h2>
+		<p>On the server:</p>
+		<div class="code"><pre><code class="sh">docker exec yavka /yavka reset-password</code></pre></div>
+		<p>It prints a new random password and signs the account out everywhere. Sign in with it, then choose your own from the account menu.</p>
+		<p>After five wrong passwords, Yavka makes you wait before trying again, doubling the wait with each further miss, up to 15 minutes. Restarting Yavka clears the wait.</p>
+
+		<h2 id="commands">Commands</h2>
+		<p>The <code>yavka</code> program inside the image takes these commands, run with <code>docker exec yavka /yavka …</code>:</p>
+		<div class="table"><table>
+			<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>/yavka</code></td><td>Runs the server. This is what the container does.</td></tr>
+				<tr><td><code>/yavka backup [FOLDER]</code></td><td>Copies the database and config into a new folder inside FOLDER (default <code>/data/backups</code>).</td></tr>
+				<tr><td><code>/yavka restore BACKUP</code></td><td>Puts a backup back. Stop the server first: see <a href="#restore">Restore</a>.</td></tr>
+				<tr><td><code>/yavka reset-password [USER]</code></td><td>Sets a new random password and signs the account out everywhere.</td></tr>
+				<tr><td><code>/yavka healthcheck</code></td><td>Exits 0 if the server answers. The image uses it as Docker's health check.</td></tr>
+				<tr><td><code>/yavka --version</code></td><td>Prints the version.</td></tr>
+			</tbody>
+		</table></div>
+
+		<nav class="pager" aria-label="Previous page">
+			<a href="host.html"><small>Previous</small>The host panel</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

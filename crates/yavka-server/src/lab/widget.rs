@@ -38,7 +38,7 @@ pub struct WidgetDef {
     /// variable NAME, or from the file named in NAME_FILE (Docker secrets).
     #[serde(default)]
     pub key: Option<String>,
-    /// AdGuard Home: the user name.
+    /// AdGuard Home: the user name. `${NAME}` works here too.
     #[serde(default)]
     pub username: Option<String>,
     /// Pi-hole: the password or an app password (v5: the API token).
@@ -194,7 +194,7 @@ pub struct WidgetSpec {
     /// The app's address, without a trailing slash.
     pub url: String,
     pub key: Option<Secret>,
-    pub username: Option<String>,
+    pub username: Option<Secret>,
     pub password: Option<Secret>,
     pub slug: Option<String>,
     pub entities: Vec<String>,
@@ -241,7 +241,12 @@ pub fn spec(def: &WidgetDef, url: &str) -> Result<(WidgetSpec, Vec<String>), Str
     };
     let key = secret("key", &def.key, &mut warnings)?;
     let password = secret("password", &def.password, &mut warnings)?;
-    let username = def.username.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string);
+    // A user name is no secret, so one written in the file is fine; `${NAME}`
+    // is read from the environment like a key.
+    let username = match def.username.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+        Some(raw) => Some(Secret::parse(raw).map_err(|e| format!("`username`: {e}"))?),
+        None => None,
+    };
     let slug = def.slug.as_deref().map(str::trim).filter(|u| !u.is_empty()).map(str::to_string);
     let entities: Vec<String> =
         def.entities.iter().flatten().map(|e| e.trim().to_string()).filter(|e| !e.is_empty()).collect();
@@ -355,6 +360,17 @@ mod tests {
     }
 
     #[test]
+    fn an_adguard_user_name_from_the_file_or_the_environment() {
+        let (s, w) = spec(&def("type: adguard\nusername: admin\npassword: ${AG_PASS}\n"), "http://ag.lan").unwrap();
+        assert_eq!(s.username, Some(Secret::Literal("admin".into())));
+        assert!(w.is_empty(), "a user name in the file is no warning: {w:?}");
+        let (s, w) =
+            spec(&def("type: adguard\nusername: ${AG_USER}\npassword: ${AG_PASS}\n"), "http://ag.lan").unwrap();
+        assert_eq!(s.username, Some(Secret::Env("AG_USER".into())));
+        assert!(w.is_empty());
+    }
+
+    #[test]
     fn keys_in_the_file_are_a_warning_and_never_printed() {
         let (s, w) = spec(&def("type: radarr\nkey: abc123\n"), "http://r.lan").unwrap();
         assert_eq!(w.len(), 1);
@@ -369,6 +385,7 @@ mod tests {
         assert!(err("type: jellyfin\n").contains("needs `key`"));
         assert!(err("type: pihole\nkey: x\n").contains("takes `password`"));
         assert!(err("type: adguard\nusername: a\n").contains("both"));
+        assert!(err("type: adguard\nusername: x-${U}\npassword: ${P}\n").contains("`username`: Write the whole value"));
         assert!(err("type: uptimekuma\n").contains("needs `slug`"));
         assert!(err("type: sonarr\nkey: ${K}\nslug: x\n").contains("Uptime Kuma"));
         assert!(err("type: homeassistant\nkey: ${K}\nentities: [a, b, c, d, e]\n").contains("Up to 4"));

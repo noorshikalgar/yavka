@@ -135,10 +135,11 @@ pub fn pihole5_fields(v: &Value) -> Vec<Field> {
 // ---------- AdGuard Home ----------
 
 pub async fn adguard(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
+    let user = ctx.username()?;
     let pw = ctx.password()?;
     let get = |path: &str| {
         let r = ctx.request(Method::GET, path);
-        match (&ctx.spec.username, &pw) {
+        match (&user, &pw) {
             (Some(u), Some(p)) => r.basic_auth(u, Some(p)),
             _ => r,
         }
