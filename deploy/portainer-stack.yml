@@ -4,7 +4,6 @@
 # the variables under "Environment variables" (all are optional):
 #
 #   YAVKA_PORT           port on the host            (default 8470)
-#   TZ                   your time zone              (default Etc/UTC)
 #   YAVKA_SETUP_CODE     first-run code, 8+ letters or digits; empty = read it from the log
 #   YAVKA_ALLOWED_HOSTS  names behind a reverse proxy, comma-separated, e.g. yavka.example.com
 #   YAVKA_DOCKER         tiles from Docker labels: tcp://docker-proxy:2375 (see below)
@@ -13,8 +12,13 @@
 # Deploy, open http://<host>:8470 and enter the setup code. Without
 # YAVKA_SETUP_CODE, find it in Portainer under Containers > yavka > Logs.
 #
-# Widget keys: add them as variables too (e.g. SONARR_KEY), add the same names
-# under environment: below, and write key: ${SONARR_KEY} in config.yml.
+# Widget keys take TWO steps here, because Portainer's variables only fill in
+# ${...} in this file; they do not reach the container by themselves:
+#   1. add the variable below the editor, e.g. RADARR_KEY;
+#   2. remove the # in front of its line under environment: below (or add a
+#      line like it), so the container gets it.
+# Then write key: ${RADARR_KEY} in config.yml. Full guide:
+# https://noorshikalgar.github.io/yavka/docs/widgets.html
 
 services:
   yavka:
@@ -27,11 +31,19 @@ services:
       - yavka-config:/config
       - yavka-data:/data
     environment:
-      TZ: ${TZ:-Etc/UTC}
       YAVKA_SETUP_CODE: ${YAVKA_SETUP_CODE:-}
       YAVKA_ALLOWED_HOSTS: ${YAVKA_ALLOWED_HOSTS:-}
       YAVKA_DOCKER: ${YAVKA_DOCKER:-}
+      # Widget keys (see the top of this file):
       # SONARR_KEY: ${SONARR_KEY:-}
+      # RADARR_KEY: ${RADARR_KEY:-}
+      # JELLYFIN_KEY: ${JELLYFIN_KEY:-}
+      # PIHOLE_PASSWORD: ${PIHOLE_PASSWORD:-}
+      # ADGUARD_PASSWORD: ${ADGUARD_PASSWORD:-}
+      # PORTAINER_KEY: ${PORTAINER_KEY:-}
+      # HASS_KEY: ${HASS_KEY:-}
+      # PROXMOX_KEY: ${PROXMOX_KEY:-}
+      # TRUENAS_KEY: ${TRUENAS_KEY:-}
     read_only: true
     cap_drop: [ALL]
     security_opt:
