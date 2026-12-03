@@ -158,6 +158,47 @@ slug: lab
 }
 
 #[tokio::test]
+async fn home_assistant_entities() {
+    let ok = |h: &HeaderMap| h.get("authorization").is_some_and(|v| v == "Bearer tok");
+    let app = Router::new().route(
+        "/api/states/{id}",
+        get(move |h: HeaderMap, axum::extract::Path(id): axum::extract::Path<String>| async move {
+            if !ok(&h) {
+                return json_or(StatusCode::UNAUTHORIZED, json!({ "message": "Invalid authentication" }));
+            }
+            if id != "light.porch" {
+                return json_or(StatusCode::NOT_FOUND, json!({ "message": "Entity not found." }));
+            }
+            json_or(StatusCode::OK, json!({ "state": "on", "attributes": { "friendly_name": "Porch" } }))
+        }),
+    );
+    let base = serve(app).await;
+    let (w, _dir) = widgets().await;
+    let spec = widget(
+        "type: homeassistant
+key: tok
+entities: [light.porch, sensor.gone]
+",
+        &base,
+    );
+    let s = w.read("home/ha", &spec).await;
+    assert_eq!(values(&s), [("Porch".into(), "On".into()), ("gone".into(), "Not found".into())], "{:?}", s.error);
+    let s = w
+        .read(
+            "home/ha2",
+            &widget(
+                "type: homeassistant
+key: bad
+entities: [light.porch]
+",
+                &base,
+            ),
+        )
+        .await;
+    assert!(s.error.unwrap().contains("Home Assistant refused the key"));
+}
+
+#[tokio::test]
 async fn failures_in_words_keep_the_last_numbers() {
     let base = serve(arr_app()).await;
     let (w, _dir) = widgets().await;
