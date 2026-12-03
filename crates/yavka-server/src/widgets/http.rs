@@ -39,6 +39,10 @@ impl Ctx<'_> {
         secret::resolve(s)
     }
 
+    pub fn username(&self) -> Result<Option<String>, String> {
+        self.spec.username.as_ref().map(secret::resolve).transpose()
+    }
+
     pub fn password(&self) -> Result<Option<String>, String> {
         self.spec.password.as_ref().map(secret::resolve).transpose()
     }
