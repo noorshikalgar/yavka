@@ -119,6 +119,45 @@ key: nope
 }
 
 #[tokio::test]
+async fn uptime_kuma_by_its_status_page() {
+    let app = Router::new().route(
+        "/api/status-page/heartbeat/{slug}",
+        get(|axum::extract::Path(slug): axum::extract::Path<String>| async move {
+            if slug != "home" {
+                return json_or(StatusCode::NOT_FOUND, json!({ "ok": false, "msg": "Status Page Not Found" }));
+            }
+            json_or(StatusCode::OK, json!({ "heartbeatList": { "1": [{ "status": 1 }] }, "uptimeList": {} }))
+        }),
+    );
+    let base = serve(app).await;
+    let (w, _dir) = widgets().await;
+    let s = w
+        .read(
+            "ops/kuma",
+            &widget(
+                "type: uptimekuma
+slug: home
+",
+                &base,
+            ),
+        )
+        .await;
+    assert_eq!(values(&s), [("Up".into(), "1".into()), ("Down".into(), "0".into())], "{:?}", s.error);
+    let s = w
+        .read(
+            "ops/kuma2",
+            &widget(
+                "type: uptimekuma
+slug: lab
+",
+                &base,
+            ),
+        )
+        .await;
+    assert!(s.error.unwrap().contains("no status page \"lab\""));
+}
+
+#[tokio::test]
 async fn failures_in_words_keep_the_last_numbers() {
     let base = serve(arr_app()).await;
     let (w, _dir) = widgets().await;
@@ -223,7 +262,7 @@ async fn pihole5_and_adguard() {
     let s = w.read("net/p5b", &widget("type: pihole\npassword: bad\n", &base)).await;
     assert!(s.error.unwrap().contains("refused the API token"));
     let s = w.read("net/ag", &widget("type: adguard\nusername: admin\npassword: pass\n", &base)).await;
-    assert_eq!(values(&s)[2], ("Blocked %".into(), "25.0%".into()), "{:?}", s.error);
+    assert_eq!(values(&s)[2], ("Blocked %".into(), "25%".into()), "{:?}", s.error);
     let s = w.read("net/ag2", &widget("type: adguard\nusername: admin\npassword: nope\n", &base)).await;
     assert!(s.error.unwrap().contains("AdGuard Home refused the password"));
 }

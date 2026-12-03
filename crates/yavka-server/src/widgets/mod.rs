@@ -8,6 +8,7 @@ mod arr;
 mod dns;
 mod http;
 mod jellyfin;
+mod kuma;
 mod portainer;
 pub mod secret;
 
@@ -273,6 +274,7 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
         Kind::Pihole => dns::pihole(ctx).await,
         Kind::Adguard => dns::adguard(ctx).await,
         Kind::Portainer => portainer::read(ctx).await,
+        Kind::Uptimekuma => kuma::read(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }
@@ -305,7 +307,8 @@ fn trim_zero(s: String) -> String {
 /// 0.4%, 12.5%, 100%.
 pub fn pct(p: f64) -> String {
     let p = p.clamp(0.0, 100.0);
-    if p >= 99.95 || p == 0.0 { format!("{p:.0}%") } else { format!("{p:.1}%") }
+    let s = if p >= 99.95 || p == 0.0 { format!("{p:.0}") } else { format!("{p:.1}") };
+    format!("{}%", s.strip_suffix(".0").unwrap_or(&s))
 }
 
 /// "1 error", "2 warnings".
@@ -343,6 +346,7 @@ mod tests {
         assert_eq!(pct(12.345), "12.3%");
         assert_eq!(pct(0.0), "0%");
         assert_eq!(pct(100.0), "100%");
+        assert_eq!(pct(25.0), "25%");
         assert_eq!(words(1, "error"), "1 error");
         assert_eq!(words(3, "error"), "3 errors");
     }

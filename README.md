@@ -141,6 +141,7 @@ Every widget takes `url` (when the API is somewhere other than the service's `ur
 | `jellyfin` | playing now, movies, series, episodes | `key`: Dashboard, API Keys |
 | `pihole` | queries, blocked, share blocked, clients (or "Blocking off") | `password`: the web password or an app password. Pi-hole 5: the API token. None if Pi-hole has no password |
 | `portainer` | running and stopped containers, unhealthy ones, stacks, over all environments | `key`: My account, Access tokens |
+| `uptimekuma` | monitors up, down, pending or in maintenance on a status page, its 24-hour uptime | `slug`: the status page's (no key: the page is public) |
 | `adguard` | queries, blocked, share blocked, answer time (or "Protection off") | `username` and `password`, if AdGuard Home has them |
 
 ### The host panel
