@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- An AdGuard Home `username` can be read from the environment too (`username: ${ADGUARD_USER}`), like `key` and `password`. Before, `${...}` there was sent as written.
+- Documentation pages on the website: getting started, the config file, health checks, widgets and keys, tiles from Docker, the host panel, and running Yavka.
+- The Portainer stack and the compose file spell out how widget keys reach Yavka, with a line ready for each app. The compose file uses the published image.
+- The unused `TZ` setting is gone from the examples: times are shown in the browser's time zone.
+
 ## 0.1.0 (2026-12-03)
 
 The first version.
