@@ -1,0 +1,90 @@
+# A demo lab for screenshots, backed by scripts/fake-apps.py.
+# See scripts/demo/run.sh. The addresses on the tiles are made up; the checks
+# and widgets go to the fake apps (FAKE, e.g. http://host.docker.internal:2400).
+title: Pine Street lab
+
+host:
+  name: atlas
+
+groups:
+  - name: Media
+    icon: film
+    services:
+      - name: Jellyfin
+        url: http://jellyfin.lan:8096
+        icon: clapperboard
+        description: Movies and shows
+        check: ${FAKE}/jellyfin
+        widget: {type: jellyfin, url: "${FAKE}/jellyfin", key: "${JELLYFIN_KEY}"}
+      - name: Sonarr
+        url: http://sonarr.lan:8989
+        icon: tv
+        check: ${FAKE}/sonarr
+        widget: {type: sonarr, url: "${FAKE}/sonarr", key: "${SONARR_KEY}"}
+      - name: Radarr
+        url: http://radarr.lan:7878
+        icon: film
+        check: ${FAKE}/radarr
+        widget: {type: radarr, url: "${FAKE}/radarr", key: "${RADARR_KEY}"}
+
+  - name: Network
+    icon: network
+    services:
+      - name: Pi-hole
+        url: http://pihole.lan/admin
+        icon: shield-check
+        check: ${FAKE}/pihole/api/auth
+        widget: {type: pihole, url: "${FAKE}/pihole", password: "${PIHOLE_PASSWORD}"}
+      - name: Uptime Kuma
+        url: http://status.lan:3001
+        icon: activity
+        check: ${FAKE}/kuma/api/status-page/heartbeat/home
+        widget: {type: uptimekuma, url: "${FAKE}/kuma", slug: home}
+
+  - name: Infrastructure
+    icon: server
+    services:
+      - name: Proxmox
+        url: https://pve.lan:8006
+        icon: layers
+        check: ${FAKE}/proxmox
+        widget: {type: proxmox, url: "${FAKE}/proxmox", key: "${PROXMOX_KEY}"}
+      - name: TrueNAS
+        url: https://nas.lan
+        icon: hard-drive
+        check: ${FAKE}/truenas
+        widget: {type: truenas, url: "${FAKE}/truenas", key: "${TRUENAS_KEY}"}
+      - name: Portainer
+        url: https://portainer.lan:9443
+        icon: container
+        check: ${FAKE}/portainer
+        widget: {type: portainer, url: "${FAKE}/portainer", key: "${PORTAINER_KEY}"}
+      - name: Home Assistant
+        url: http://hass.lan:8123
+        icon: house
+        check: ${FAKE}/hass
+        widget:
+          type: homeassistant
+          url: ${FAKE}/hass
+          key: ${HASS_KEY}
+          entities: [sensor.outside_temperature, binary_sensor.front_door, light.living_room]
+
+  - name: Apps
+    icon: package
+    services:
+      - name: Nextcloud
+        url: https://cloud.lan
+        icon: cloud
+        description: Files and calendars
+        check: http://127.0.0.1:9/
+      - name: Paperless
+        url: http://docs.lan:8000
+        icon: file-text
+        description: Scanned letters
+        check: false
+
+bookmarks:
+  - name: Router
+    url: http://192.168.1.1
+  - name: Lab notes
+    url: https://notes.lan
