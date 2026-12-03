@@ -135,7 +135,7 @@ fn chain(e: &dyn std::error::Error) -> String {
     s.to_lowercase()
 }
 
-fn http_words(e: &reqwest::Error, url: &str) -> String {
+pub(crate) fn http_words(e: &reqwest::Error, url: &str) -> String {
     let all = chain(e);
     let host = host_of(url);
     if e.is_timeout() {

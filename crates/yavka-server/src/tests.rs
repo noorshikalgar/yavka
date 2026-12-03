@@ -48,7 +48,8 @@ async fn harness_with(cfg: impl FnOnce(&mut Settings)) -> Harness {
     let checks = crate::checks::Engine::new(db.clone(), lab.clone(), docker.clone()).unwrap();
     let roots = crate::host::read::Roots { proc: dir.path().join("no-proc"), sys: dir.path().join("no-sys") };
     let host = crate::host::Host::new(roots, dir.path().to_path_buf(), lab.clone());
-    let state = AppState::new(db, c, lab, checks, host, docker, Some(CODE.into()));
+    let widgets = crate::widgets::Widgets::new(lab.clone(), checks.clone()).unwrap();
+    let state = AppState::new(db, c, lab, checks, host, docker, widgets, Some(CODE.into()));
     Harness { app: crate::app::router(state.clone()), state, _dir: dir }
 }
 

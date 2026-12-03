@@ -27,6 +27,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::host::routes())
         .merge(crate::docker::routes())
         .merge(crate::lab::edit::routes())
+        .merge(crate::widgets::routes())
         // Unknown API paths answer in JSON, never with the web app's HTML.
         .fallback(|| async { AppError::NotFound })
         // API answers can hold private data about the lab: never cache them.

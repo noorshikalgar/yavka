@@ -66,8 +66,9 @@ async fn stream(
     let hello = SseEvent::default().event("hello").data(json!({ "user": user.username }).to_string());
     let mut recheck = tokio::time::interval(Duration::from_secs(60));
     recheck.reset();
+    let admin = user.is_admin;
     let state = (rx, st, token, recheck, Some(hello), false);
-    let s = stream::unfold(state, |(mut rx, st, token, mut recheck, hello, ended)| async move {
+    let s = stream::unfold(state, move |(mut rx, st, token, mut recheck, hello, ended)| async move {
         if ended {
             return None;
         }
@@ -82,6 +83,7 @@ async fn stream(
                         Ok(Live::Event(e)) => SseEvent::default().event("event").data(json!(e).to_string()),
                         Ok(Live::Host(h)) => SseEvent::default().event("host").data(json!(*h).to_string()),
                         Ok(Live::Dashboard(rev)) => SseEvent::default().event("dashboard").data(json!({ "revision": rev }).to_string()),
+                        Ok(Live::Widget(w)) => SseEvent::default().event("widget").data(json!(w.for_user(admin)).to_string()),
                         // Too slow to keep up: the page fetches everything again.
                         Err(RecvError::Lagged(_)) => SseEvent::default().event("resync").data("{}"),
                         Err(RecvError::Closed) => return None,

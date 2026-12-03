@@ -388,7 +388,7 @@ bookmarks:
 										{#if g.services.length}
 											<div class="tiles">
 												{#each g.services as s, i (s.id)}
-													<ServiceTile service={s} status={live.statuses.get(s.id)} now={live.now} delay={Math.min(i, 12) * 25} onstatus={(x) => live.put(x)} />
+													<ServiceTile service={s} status={live.statuses.get(s.id)} widget={live.widgets.get(s.id)} now={live.now} delay={Math.min(i, 12) * 25} onstatus={(x) => live.put(x)} />
 												{/each}
 											</div>
 										{:else}

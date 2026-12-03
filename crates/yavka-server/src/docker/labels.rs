@@ -228,6 +228,8 @@ pub fn service(c: &Labelled, spec: &DockerSpec, warnings: &mut Vec<Problem>) -> 
             check,
             container: Some(c.name.clone()),
             port: link_port,
+            widget: None,
+            widget_spec: None,
         },
     ))
 }

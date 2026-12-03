@@ -27,11 +27,14 @@ pub struct Inner {
     pub host: Arc<Host>,
     /// Containers, from Docker.
     pub docker: Arc<Discovery>,
+    /// Numbers from the apps' own APIs.
+    pub widgets: Arc<crate::widgets::Widgets>,
     /// The first-run setup code (normalised), while no admin exists.
     setup_code: Mutex<Option<String>>,
 }
 
 impl AppState {
+    #[expect(clippy::too_many_arguments, reason = "each part of the server, built once in main")]
     pub fn new(
         db: SqlitePool,
         cfg: Settings,
@@ -39,6 +42,7 @@ impl AppState {
         checks: Arc<Engine>,
         host: Arc<Host>,
         docker: Arc<Discovery>,
+        widgets: Arc<crate::widgets::Widgets>,
         setup_code: Option<String>,
     ) -> Self {
         Self(Arc::new(Inner {
@@ -49,6 +53,7 @@ impl AppState {
             checks,
             host,
             docker,
+            widgets,
             setup_code: Mutex::new(setup_code.map(|c| crate::settings::normalize_code(&c))),
         }))
     }

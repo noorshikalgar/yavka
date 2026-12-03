@@ -14,6 +14,7 @@ mod settings;
 mod state;
 #[cfg(test)]
 mod tests;
+mod widgets;
 
 use std::net::SocketAddr;
 
@@ -117,7 +118,9 @@ async fn serve() -> anyhow::Result<()> {
     let roots = host::read::Roots { proc: cfg.host_proc.clone(), sys: cfg.host_sys.clone() };
     let host = host::Host::new(roots, cfg.data_dir.clone(), lab.clone());
     host.start(checks.clone());
-    let state = AppState::new(db, cfg.clone(), lab, checks, host, docker, setup_code);
+    let widgets = widgets::Widgets::new(lab.clone(), checks.clone())?;
+    widgets.start();
+    let state = AppState::new(db, cfg.clone(), lab, checks, host, docker, widgets, setup_code);
 
     match &cfg.web_dir {
         Some(dir) if !dir.join("index.html").is_file() => {

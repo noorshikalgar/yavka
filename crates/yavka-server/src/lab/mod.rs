@@ -7,6 +7,7 @@ pub mod edit;
 pub mod icons;
 pub mod include;
 pub mod store;
+pub mod widget;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -239,6 +240,10 @@ pub struct ServiceDef {
     /// every 30 s. `false` turns checks off; an address checks that instead.
     #[serde(default)]
     pub check: Option<check::CheckDef>,
+    /// Numbers from the app's own API on the tile: queue, blocked queries,
+    /// running VMs. See the README for each app.
+    #[serde(default)]
+    pub widget: Option<widget::WidgetDef>,
 }
 
 /// A bookmark: a link without a health check.
@@ -305,6 +310,10 @@ pub struct Service {
     pub container: Option<String>,
     /// The published port, when the browser makes the link.
     pub port: Option<u16>,
+    /// The app whose numbers the tile shows (see /api/widgets).
+    pub widget: Option<widget::Kind>,
+    #[serde(skip)]
+    pub widget_spec: Option<widget::WidgetSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -742,6 +751,19 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
                         None
                     }
                 };
+                let widget_spec = match s.widget.as_ref().map(|w| widget::spec(w, &url)) {
+                    None => None,
+                    Some(Ok((w, notes))) => {
+                        for n in notes {
+                            warnings.push(Problem::warning(format!("\"{sname}\": {n}"), at(&s.name)));
+                        }
+                        Some(w)
+                    }
+                    Some(Err(msg)) => {
+                        errors.push(Problem::error(format!("The widget of \"{sname}\": {msg}"), at(&s.name)));
+                        None
+                    }
+                };
                 groups[idx].group.services.push(Service {
                     id,
                     name: sname,
@@ -754,6 +776,8 @@ pub fn validate(parts: Vec<include::Part>) -> Outcome {
                     check,
                     container: None,
                     port: None,
+                    widget: widget_spec.as_ref().map(|w| w.kind),
+                    widget_spec,
                 });
             }
         }

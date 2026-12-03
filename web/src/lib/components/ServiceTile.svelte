@@ -1,20 +1,30 @@
 <script lang="ts">
 	// One service: what it is, whether it answers, and its last 24 hours.
 	// The whole tile opens the service in a new tab; Retry checks it now.
-	import { Activity, ArrowUpRight, CircleCheck, CircleDashed, CircleX, Clock, Container, Link as LinkIcon, LoaderCircle, RotateCw, Timer, TriangleAlert } from '@lucide/svelte';
+	import { Activity, ArrowUpRight, CircleCheck, CircleDashed, CircleX, Clock, Container, Link as LinkIcon, LoaderCircle, PlugZap, RotateCw, Timer, TriangleAlert } from '@lucide/svelte';
 	import { iconFor } from '#lib/icons.ts';
 	import { initials, type Service } from '#lib/dashboard.ts';
 	import { checkNow, clock, duration, pct, sparkline, type Status } from '#lib/health.ts';
 	import { ApiError } from '#lib/api.ts';
 	import { hostFor, linkFor } from '#lib/docker.ts';
+	import { appName, widgetNote, type WidgetState } from '#lib/widgets.ts';
 
 	let {
 		service,
 		status,
+		widget,
 		now,
 		delay = 0,
 		onstatus
-	}: { service: Service; status?: Status; now: number; delay?: number; onstatus?: (s: Status) => void } = $props();
+	}: {
+		service: Service;
+		status?: Status;
+		widget?: WidgetState;
+		now: number;
+		delay?: number;
+		onstatus?: (s: Status) => void;
+	} = $props();
+	const wNote = $derived(widget ? widgetNote(widget, now) : null);
 
 	const Icon = $derived(iconFor(service.icon));
 	// A container tile without an address links to its port on this page's host.
@@ -103,6 +113,29 @@
 		</div>
 	{/if}
 
+	{#if service.widget}
+		<div class="wid" class:failed={!!wNote}>
+			{#if widget?.fields.length}
+				<dl aria-label="{appName(service.widget)} numbers">
+					{#each widget.fields as f (f.label)}
+						<div class="stat">
+							<dt>{f.label}</dt>
+							<dd class={f.tone ?? ''} title="{f.label}: {f.value}">{f.value}</dd>
+						</div>
+					{/each}
+				</dl>
+			{:else if !wNote}
+				<p class="wait"><LoaderCircle class="spin" size={14} strokeWidth={2} />Reading {appName(service.widget)}…</p>
+			{/if}
+			{#if wNote}
+				<p class="wfail" title={wNote.reason}>
+					<PlugZap size={14} strokeWidth={1.75} />
+					<span>{wNote.reason}{#if wNote.age} <span class="age">{wNote.age}</span>{/if}</span>
+				</p>
+			{/if}
+		</div>
+	{/if}
+
 	{#if service.description}
 		<p class="desc" title={service.description}>{service.description}</p>
 	{/if}
@@ -162,6 +195,79 @@
 	}
 	.tile.slow {
 		border-color: var(--warn-line);
+	}
+	/* ---------- widget numbers ---------- */
+	.wid dl {
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+		gap: 1px;
+		background: var(--line);
+		border: 1px solid var(--line);
+		border-radius: var(--r-md);
+		overflow: hidden;
+	}
+	.stat {
+		padding: 7px 10px 8px;
+		background: var(--raise);
+		min-width: 0;
+	}
+	.stat dt {
+		font-size: var(--t-xs);
+		color: var(--muted);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.stat dd {
+		margin: 2px 0 0;
+		font: 600 var(--t-lg) / 1.2 var(--mono);
+		font-variant-numeric: tabular-nums;
+		color: var(--text);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.stat dd.good {
+		color: var(--ok);
+	}
+	.stat dd.warn {
+		color: var(--warn);
+	}
+	.stat dd.bad {
+		color: var(--down);
+	}
+	.wid.failed dl {
+		opacity: 0.55;
+	}
+	.wait,
+	.wfail {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin: 0;
+		font-size: var(--t-sm);
+		color: var(--muted);
+	}
+	.wfail {
+		margin-top: 6px;
+		color: var(--text-2);
+		display: -webkit-box;
+		-webkit-line-clamp: 3;
+		line-clamp: 3;
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+	.wfail :global(.lucide) {
+		color: var(--warn);
+		vertical-align: -2px;
+		margin-right: 4px;
+	}
+	.wait :global(.lucide) {
+		margin-top: 2px;
+	}
+	.age {
+		color: var(--muted);
 	}
 	.tile.down {
 		border-color: var(--down-line);

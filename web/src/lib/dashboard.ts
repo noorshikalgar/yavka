@@ -15,6 +15,8 @@ export type Service = {
 	container?: string | null;
 	/** A published port; the browser makes the link when `url` is empty. */
 	port?: number | null;
+	/** The app whose numbers the tile shows (see widgets.ts). */
+	widget?: string | null;
 };
 export type Group = { id: string; name: string; icon: string | null; services: Service[] };
 export type Link = { id: string; name: string; url: string; host: string; icon: string | null };
