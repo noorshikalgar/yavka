@@ -140,11 +140,12 @@ Every widget takes `url` (when the API is somewhere other than the service's `ur
 | `sonarr`, `radarr` | queue, missing, health warnings | `key`: Settings, General, API Key |
 | `jellyfin` | playing now, movies, series, episodes | `key`: Dashboard, API Keys |
 | `pihole` | queries, blocked, share blocked, clients (or "Blocking off") | `password`: the web password or an app password. Pi-hole 5: the API token. None if Pi-hole has no password |
+| `adguard` | queries, blocked, share blocked, answer time (or "Protection off") | `username` and `password`, if AdGuard Home has them |
 | `portainer` | running and stopped containers, unhealthy ones, stacks, over all environments | `key`: My account, Access tokens |
 | `uptimekuma` | monitors up, down, pending or in maintenance on a status page, its 24-hour uptime | `slug`: the status page's (no key: the page is public) |
 | `homeassistant` | up to 4 entities you list in `entities:` (or the version) | `key`: a long-lived access token (your profile, Security) |
 | `proxmox` | nodes online, VMs and LXC running, CPU and memory | `key`: an API token, `user@pam!tokenid=secret`, with the PVEAuditor role |
-| `adguard` | queries, blocked, share blocked, answer time (or "Protection off") | `username` and `password`, if AdGuard Home has them |
+| `truenas` | healthy pools, open alerts, uptime, version | `key`: API Keys, in the top-right menu |
 
 ### The host panel
 

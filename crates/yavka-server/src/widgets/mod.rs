@@ -13,6 +13,7 @@ mod kuma;
 mod portainer;
 mod proxmox;
 pub mod secret;
+mod truenas;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
@@ -279,7 +280,7 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
         Kind::Uptimekuma => kuma::read(ctx).await,
         Kind::Homeassistant => hass::read(ctx).await,
         Kind::Proxmox => proxmox::read(ctx).await,
-        k => Err(format!("The {} widget is not built yet.", k.title())),
+        Kind::Truenas => truenas::read(ctx).await,
     }
 }
 
@@ -315,12 +316,6 @@ pub fn pct(p: f64) -> String {
     format!("{}%", s.strip_suffix(".0").unwrap_or(&s))
 }
 
-/// "1 error", "2 warnings".
-#[cfg_attr(not(test), expect(dead_code, reason = "for the apps after Sonarr"))]
-pub fn words(n: usize, one: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
-}
-
 // ---------- API ----------
 
 pub fn routes() -> Router<AppState> {
@@ -351,8 +346,6 @@ mod tests {
         assert_eq!(pct(0.0), "0%");
         assert_eq!(pct(100.0), "100%");
         assert_eq!(pct(25.0), "25%");
-        assert_eq!(words(1, "error"), "1 error");
-        assert_eq!(words(3, "error"), "3 errors");
     }
 
     #[test]
