@@ -285,6 +285,35 @@ else
   ok "Docker discovery says whether it is on"
 fi
 
+# --- config editor --------------------------------------------------------
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/config")" = 401 ] || fail "the config editor needs a session"
+fetch /api/config
+expect 200 "the config editor lists the files"
+[ "$(echo "$BODY" | jq_py "d['main'] == 'config.yml' and d['files'][0]['path'] == 'config.yml'")" = True ] || fail "the main file is listed: $BODY"
+fetch '/api/config/file?path=config.yml'
+expect 200 "the main file opens"
+ORIG="$WORK/orig.json"; echo "$BODY" > "$ORIG"
+HASH=$(echo "$BODY" | jq_py "d['hash']")
+# body <python expression on the original text as t> <hash> -> a save request
+body() { python -c "import json,sys; t=json.load(open(sys.argv[1]))['text']; print(json.dumps({'path':'config.yml','text':eval(sys.argv[2]),'hash':sys.argv[3]}))" "$ORIG" "$1" "$2"; }
+req POST /api/config/check "$(body "t + '\n# checked by the smoke test\n'" "")"
+expect 200 "a change can be checked"
+[ "$(echo "$BODY" | jq_py "d['errors'] == [] and d['summary'] is not None")" = True ] || fail "the check counts the services: $BODY"
+req PUT /api/config/file "$(body "'groups: [{name: A, services: [{name: B, url: \"nope\"}]}]\n'" "$HASH")"
+expect 422 "a broken config is not saved"
+req PUT /api/config/file '{"path":"../yavka.db","text":"x","hash":""}'
+expect 400 "only the config's own files can be written"
+req PUT /api/config/file "$(body "t + '\n# saved by the smoke test\n'" "$HASH")"
+expect 200 "a good change is saved"
+NEW=$(echo "$BODY" | jq_py "d['hash']")
+req PUT /api/config/file "$(body "t" "$HASH")"
+expect 409 "a save over a newer version is refused"
+fetch '/api/config/backups?path=config.yml'
+[ "$(echo "$BODY" | jq_py "len(d['backups']) >= 1")" = True ] || fail "the old text is kept as a backup: $BODY"
+req PUT /api/config/file "$(body "t" "$NEW")"
+expect 200 "the original config is put back"
+ok "the config editor checks, saves with a backup, and refuses conflicts and broken configs"
+
 # --- brute force (last: it locks this IP out for a while) --------------------
 codes=""
 for _ in 1 2 3 4 5 6 7; do

@@ -574,3 +574,107 @@ async fn docker_suggestions_and_labelled_tiles() {
     );
     assert_eq!(s["url"], "");
 }
+
+// ---------- config editor ----------
+
+impl Harness {
+    async fn put(&self, path: &str, body: Value, cookie: Option<&str>) -> Res {
+        self.send(Method::PUT, path, Some(body), cookie, &[]).await
+    }
+    fn config_path(&self) -> std::path::PathBuf {
+        self.state.lab.path()
+    }
+}
+
+#[tokio::test]
+async fn the_config_editor_saves_with_a_backup() {
+    let h = harness().await;
+    let token = h.setup().await;
+    let first = "groups:\n  - name: Media\n    services:\n      - name: Jellyfin\n        url: http://jelly.lan:8096\n";
+    std::fs::write(h.config_path(), first).unwrap();
+    h.state.lab.reload_now();
+
+    let o = h.get("/api/config", Some(&token)).await.json();
+    assert_eq!(o["main"], "config.yml");
+    assert_eq!(o["files"][0]["path"], "config.yml");
+
+    let f = h.get("/api/config/file?path=config.yml", Some(&token)).await.json();
+    assert_eq!(f["text"], first);
+    let hash = f["hash"].as_str().unwrap().to_string();
+
+    // Checking a change says what it would make, without saving it.
+    let second = format!("{first}      - name: Sonarr\n        url: http://sonarr.lan:8989\n");
+    let c = h.post("/api/config/check", json!({ "path": "config.yml", "text": second }), Some(&token)).await.json();
+    assert_eq!(c["summary"]["services"], 2, "{c}");
+    assert_eq!(std::fs::read_to_string(h.config_path()).unwrap(), first);
+
+    let r =
+        h.put("/api/config/file", json!({ "path": "config.yml", "text": second, "hash": hash }), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json()["saved"], true);
+    assert_eq!(std::fs::read_to_string(h.config_path()).unwrap(), second);
+    let d = h.get("/api/dashboard", Some(&token)).await.json();
+    assert_eq!(d["groups"][0]["services"].as_array().unwrap().len(), 2, "the dashboard reloads at once");
+
+    let b = h.get("/api/config/backups?path=config.yml", Some(&token)).await.json();
+    let id = b["backups"][0]["id"].as_i64().unwrap();
+    assert_eq!(b["backups"][0]["actor"], "asha");
+    let one = h.get(&format!("/api/config/backups/{id}"), Some(&token)).await.json();
+    assert_eq!(one["text"], first, "the backup holds the text before the save");
+    assert!(h.audit_events().await.contains(&"config.save".to_string()));
+
+    // Saving again with the old hash: someone changed it meanwhile.
+    let r = h.put("/api/config/file", json!({ "path": "config.yml", "text": first, "hash": hash }), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.text);
+}
+
+#[tokio::test]
+async fn the_config_editor_refuses_broken_configs() {
+    let h = harness().await;
+    let token = h.setup().await;
+    let f = h.get("/api/config/file?path=config.yml", Some(&token)).await.json();
+    let starter = f["text"].as_str().unwrap().to_string();
+    assert!(starter.contains("groups:"), "the starter config opens");
+    let bad = "groups:
+  - name: Media
+    services:
+      - name: Jellyfin
+        url: not a url
+";
+    let r =
+        h.put("/api/config/file", json!({ "path": "config.yml", "text": bad, "hash": f["hash"] }), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.text);
+    assert_eq!(r.json()["saved"], false);
+    assert!(!r.json()["errors"].as_array().unwrap().is_empty());
+    assert_eq!(std::fs::read_to_string(h.config_path()).unwrap(), starter, "nothing was written");
+}
+
+#[tokio::test]
+async fn the_config_editor_stays_inside_the_config() {
+    let h = harness().await;
+    let token = h.setup().await;
+    std::fs::write(h._dir.path().join("secret.txt"), "no").unwrap();
+    for p in ["../etc/passwd", "secret.txt", "/etc/passwd", "config.yml/../secret.txt", r"C:\Windows\win.ini"] {
+        let q = format!("/api/config/file?path={}", p.replace('/', "%2F").replace('\\', "%5C"));
+        assert_eq!(h.get(&q, Some(&token)).await.status, StatusCode::BAD_REQUEST, "{p}");
+        let r = h.put("/api/config/file", json!({ "path": p, "text": "x", "hash": "" }), Some(&token)).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{p}");
+    }
+    assert_eq!(std::fs::read_to_string(h._dir.path().join("secret.txt")).unwrap(), "no");
+    let big = "#".repeat(crate::lab::MAX_FILE_BYTES + 1);
+    let r = h.post("/api/config/check", json!({ "path": "config.yml", "text": big }), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn only_admins_use_the_config_editor() {
+    let h = harness().await;
+    let token = h.setup().await;
+    assert_eq!(h.get("/api/config", None).await.status, StatusCode::UNAUTHORIZED);
+    sqlx::query("UPDATE users SET is_admin = 0").execute(&h.state.db).await.unwrap();
+    for p in ["/api/config", "/api/config/file?path=config.yml", "/api/config/backups"] {
+        assert_eq!(h.get(p, Some(&token)).await.status, StatusCode::FORBIDDEN, "{p}");
+    }
+    let r = h.put("/api/config/file", json!({ "path": "config.yml", "text": "", "hash": "" }), Some(&token)).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+}

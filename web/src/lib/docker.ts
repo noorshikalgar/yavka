@@ -40,7 +40,7 @@ export function prettyName(container: string): string {
 }
 
 /** YAML needs quotes around values that would read as something else. */
-function yamlValue(v: string): string {
+export function yamlValue(v: string): string {
 	return /^[\w./-]([\w ./-]*[\w./-])?$/.test(v) && !/^(true|false|yes|no|on|off|null|~|\d[\d.]*)$/i.test(v) ? v : JSON.stringify(v);
 }
 
@@ -61,6 +61,14 @@ export function yamlFor(s: Suggestion, host: string): string {
 	if (s.icon) lines.push(`  icon: ${s.icon}`);
 	lines.push('  check:', '    type: container', `    container: ${s.name}`);
 	return lines.join('\n');
+}
+
+/** The config editor, with "Add a service" filled in for this container. */
+export function addHref(s: Suggestion, host: string, group = 'Containers'): string {
+	const p = new URLSearchParams({ add: '1', name: prettyName(s.name) || s.name, group, container: s.name });
+	p.set('url', s.port ? `${s.scheme}://${host}:${s.port}` : `http://${host}`);
+	if (s.icon) p.set('icon', s.icon);
+	return `/config?${p}`;
 }
 
 /** Where a tile links to: its address, or the published port on the host this page came from. */

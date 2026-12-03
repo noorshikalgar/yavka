@@ -14,7 +14,9 @@ export class ApiError extends Error {
 		/** The server's error code, e.g. `unauthorized`, `too_many_requests`. */
 		readonly code?: string,
 		/** Seconds to wait, from Retry-After. */
-		readonly retryAfter?: number
+		readonly retryAfter?: number,
+		/** The whole JSON answer, for errors that carry details. */
+		readonly body?: unknown
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -59,7 +61,8 @@ async function request<T>(method: string, path: string, body: unknown, opts: Opt
 			d.message ?? `The server answered with HTTP ${res.status}.`,
 			res.status,
 			d.error,
-			Number.isFinite(retry) && retry > 0 ? retry : undefined
+			Number.isFinite(retry) && retry > 0 ? retry : undefined,
+			data
 		);
 	}
 	return data as T;
@@ -67,6 +70,7 @@ async function request<T>(method: string, path: string, body: unknown, opts: Opt
 
 export const getJson = <T>(path: string, opts?: Opts) => request<T>('GET', path, undefined, opts);
 export const postJson = <T>(path: string, body: unknown, opts?: Opts) => request<T>('POST', path, body ?? {}, opts);
+export const putJson = <T>(path: string, body: unknown, opts?: Opts) => request<T>('PUT', path, body ?? {}, opts);
 
 export async function getHealth(opts?: Opts): Promise<Health> {
 	const h = await getJson<Partial<Health>>('/api/health', opts);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostFor, labelsFor, linkFor, prettyName, stateWord, yamlFor, type Suggestion } from './docker.ts';
+import { addHref, hostFor, labelsFor, linkFor, prettyName, stateWord, yamlFor, type Suggestion } from './docker.ts';
 import { filterGroups, type Group } from './dashboard.ts';
 
 const sonarr: Suggestion = {
@@ -66,5 +66,20 @@ describe('container links', () => {
 			}
 		];
 		expect(filterGroups(groups, 'jelly')).toHaveLength(1);
+	});
+});
+
+describe('adding a container from the editor', () => {
+	it('fills in the form', () => {
+		const u = new URL(addHref(sonarr, 'nas.lan', 'Media'), 'http://x');
+		expect(u.pathname).toBe('/config');
+		expect(Object.fromEntries(u.searchParams)).toEqual({
+			add: '1',
+			name: 'Sonarr',
+			group: 'Media',
+			container: 'sonarr',
+			url: 'http://nas.lan:8989',
+			icon: 'tv'
+		});
 	});
 });
