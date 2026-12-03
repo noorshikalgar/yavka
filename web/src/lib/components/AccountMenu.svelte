@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The account button in the header: who is signed in, change password, sign out.
-	import { ChevronDown, KeyRound, LogOut, UserRound } from '@lucide/svelte';
+	import { ChevronDown, FileCode, KeyRound, LogOut, UserRound } from '@lucide/svelte';
 	import { goto, invalidate } from '$app/navigation';
 	import { auth, type Me } from '#lib/api.ts';
 	import PasswordDialog from './PasswordDialog.svelte';
@@ -77,6 +77,18 @@
 	{#if open}
 		<div class="menu" role="menu" aria-label="Account">
 			<p class="head">Signed in as <b>{me.username}</b>{#if me.is_admin}<span class="role">admin</span>{/if}</p>
+			{#if me.is_admin}
+				<button
+					role="menuitem"
+					type="button"
+					onclick={() => {
+						close();
+						goto('/config');
+					}}
+				>
+					<FileCode size={16} strokeWidth={1.75} />Edit the config
+				</button>
+			{/if}
 			<button
 				role="menuitem"
 				type="button"

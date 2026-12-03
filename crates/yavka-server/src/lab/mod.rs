@@ -3,6 +3,7 @@
 //! Schema for editors, and hot reload (`store`).
 
 pub mod check;
+pub mod edit;
 pub mod icons;
 pub mod include;
 pub mod store;
@@ -418,7 +419,12 @@ pub struct Load {
 
 /// Reads the main config file and everything it includes, then checks it all.
 pub fn load(root: &Path) -> Load {
-    let tree = include::read_tree(root);
+    load_with(root, None)
+}
+
+/// Like `load`, with one file's text given instead of read from disk.
+pub fn load_with(root: &Path, over: Option<(PathBuf, String)>) -> Load {
+    let tree = include::read_tree_with(root, over);
     let (files, patterns) = (tree.files, tree.patterns);
     let outcome = if tree.errors.is_empty() {
         validate(tree.parts).map(|(d, mut w)| {

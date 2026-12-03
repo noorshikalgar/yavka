@@ -74,6 +74,8 @@ pub struct LabStore {
     watched: RwLock<Watched>,
     from_files: RwLock<FromFiles>,
     docker: RwLock<DockerPart>,
+    /// The files the last load read (that exist), for the editor.
+    read_files: RwLock<Vec<PathBuf>>,
 }
 
 /// `config.yml`, else `config.yaml`, else `config.yml` (to be created).
@@ -105,9 +107,27 @@ impl LabStore {
             })),
             from_files: RwLock::default(),
             docker: RwLock::default(),
+            read_files: RwLock::default(),
         };
         store.reload();
         store
+    }
+
+    /// The config folder.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// The files the config is made of: the main file first, then its
+    /// includes, in the order they are read.
+    pub fn files(&self) -> Vec<PathBuf> {
+        self.read_files.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Reloads now, whatever the fingerprint says (after the editor saved).
+    pub fn reload_now(&self) -> bool {
+        self.watched.write().unwrap_or_else(|e| e.into_inner()).fingerprint = None;
+        self.reload()
     }
 
     /// The main config file in use.
@@ -132,6 +152,12 @@ impl LabStore {
         let main = main_file(&self.dir);
         *self.main.write().unwrap_or_else(|e| e.into_inner()) = main.clone();
         let mut l = load(&main);
+        {
+            let mut seen = std::collections::HashSet::new();
+            let existing: Vec<PathBuf> =
+                l.files.iter().filter(|f| f.is_file() && seen.insert((*f).clone())).cloned().collect();
+            *self.read_files.write().unwrap_or_else(|e| e.into_inner()) = existing;
+        }
         {
             // Both names are watched, so creating or renaming the file is noticed.
             let mut files = l.files.clone();

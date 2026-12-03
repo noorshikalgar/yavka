@@ -2,6 +2,7 @@
 	// What is wrong in the config, with file and line, for the admin to fix.
 	import { ChevronRight, CircleX, FileWarning, TriangleAlert } from '@lucide/svelte';
 	import { plural, where, type Dashboard } from '#lib/dashboard.ts';
+	import { editorHref } from '#lib/config.ts';
 
 	let { config }: { config: Dashboard['config'] } = $props();
 	const errors = $derived(config.errors);
@@ -23,7 +24,7 @@
 		</div>
 		<ul>
 			{#each errors as p, i (i)}
-				<li><CircleX size={15} strokeWidth={2} /><span><code>{where(p)}</code>{p.message}</span></li>
+				<li><CircleX size={15} strokeWidth={2} /><span><a href={editorHref(p)} title="Open in the config editor"><code>{where(p)}</code></a>{p.message}</span></li>
 			{/each}
 		</ul>
 	</section>
@@ -38,7 +39,7 @@
 		</summary>
 		<ul>
 			{#each warnings as p, i (i)}
-				<li><TriangleAlert size={15} strokeWidth={2} /><span><code>{where(p)}</code>{p.message}</span></li>
+				<li><TriangleAlert size={15} strokeWidth={2} /><span><a href={editorHref(p)} title="Open in the config editor"><code>{where(p)}</code></a>{p.message}</span></li>
 			{/each}
 		</ul>
 	</details>
@@ -108,6 +109,19 @@
 		font: 600 var(--t-sm) var(--mono);
 		color: var(--text-2);
 		margin-bottom: 1px;
+	}
+	a {
+		display: block;
+		width: fit-content;
+		text-decoration: underline;
+		text-decoration-color: var(--line-2);
+		text-underline-offset: 3px;
+	}
+	a:hover {
+		text-decoration-color: var(--accent);
+	}
+	a:hover code {
+		color: var(--text);
 	}
 	summary {
 		display: flex;

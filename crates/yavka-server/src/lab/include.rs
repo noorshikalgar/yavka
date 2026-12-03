@@ -37,10 +37,15 @@ pub struct Tree {
     pub patterns: Vec<String>,
     pub errors: Vec<Problem>,
     pub warnings: Vec<Problem>,
+    /// A file to read from this text instead of from disk: the editor
+    /// checking a change before it is saved.
+    over: Option<(PathBuf, String)>,
 }
 
-pub fn read_tree(root: &Path) -> Tree {
-    let mut tree = Tree::default();
+/// Reads the main file and its includes; `over` = (file, text) is read from
+/// the text instead of from disk.
+pub fn read_tree_with(root: &Path, over: Option<(PathBuf, String)>) -> Tree {
+    let mut tree = Tree { over, ..Tree::default() };
     let base = root.parent().unwrap_or(Path::new(".")).to_path_buf();
     let base_real = std::fs::canonicalize(&base).unwrap_or_else(|_| base.clone());
     let mut seen = HashSet::new();
@@ -79,7 +84,8 @@ fn visit(
         tree.errors.push(Problem::error(format!("More than {MAX_FILES} files are included. That is too many."), None));
         return;
     }
-    let text = match read(path) {
+    let given = tree.over.as_ref().filter(|(p, _)| p == path).map(|(_, t)| t.clone());
+    let text = match given.map_or_else(|| read(path), Ok) {
         Ok(t) => t,
         Err(msg) => {
             tree.errors.push(Problem::error(msg, None).in_file(&name));

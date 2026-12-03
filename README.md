@@ -202,7 +202,7 @@ Without `yavka.url`, the tile links to the container's published port on the hos
 
 A labelled container joins the group of that name from `config.yml`, or a new group after them. If `config.yml` already has a service with the same name in that group, the config wins and the dashboard says so.
 
-Containers without labels that publish a port are **suggested**: admins see a Docker panel with "N without a tile", and a list with the labels (or the `config.yml` block) to copy for each. Containers already in `config.yml` (by name or by published port) and Yavka itself are not suggested.
+Containers without labels that publish a port are **suggested**: admins see a Docker panel with "N without a tile", and a list with the labels (or the `config.yml` block) to copy for each. "Add to config" opens the config editor with the service filled in. Containers already in `config.yml` (by name or by published port) and Yavka itself are not suggested.
 
 Optional settings in `config.yml`:
 
@@ -214,6 +214,18 @@ docker:
 ```
 
 When Docker cannot be reached, the tiles stay and their checks say why; the config panel shows the reason too.
+
+### Editing the config in the browser
+
+Admins can edit `config.yml` and the files it includes from the account menu, "Edit the config". The editor:
+
+- checks the text as you type, with each problem's line marked; a problem on the dashboard links to its line here;
+- shows what changes before saving (`Ctrl` + `S`), and refuses a change that breaks the config;
+- keeps the text a save replaced: the last 30 backups per file, which you can load back into the editor;
+- refuses to save over a version that changed since you opened it (in another tab, or on disk);
+- adds a service through a short form, written into the file for you to review.
+
+Only the config's own files can be opened, and every save is in the audit log. If the config folder is mounted read-only, the editor says so and keeps to reading.
 
 ### Forgot the password?
 

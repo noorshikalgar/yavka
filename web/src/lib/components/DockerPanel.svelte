@@ -1,10 +1,10 @@
 <script lang="ts">
 	// Docker, for admins: is it reachable, and which containers have no tile
 	// yet. The dialog gives copyable labels (for compose) or a config.yml block.
-	import { Check, ChevronRight, CircleAlert, Container, Copy, FileCode, Tag, X } from '@lucide/svelte';
+	import { Check, ChevronRight, CircleAlert, Container, Copy, FilePlus, FileCode, Tag, X } from '@lucide/svelte';
 	import { iconFor } from '#lib/icons.ts';
 	import { plural } from '#lib/dashboard.ts';
-	import { labelsFor, stateWord, yamlFor, type DockerInfo, type Suggestion } from '#lib/docker.ts';
+	import { addHref, labelsFor, stateWord, yamlFor, type DockerInfo, type Suggestion } from '#lib/docker.ts';
 
 	let { info }: { info: DockerInfo } = $props();
 
@@ -102,6 +102,7 @@
 					{:else}
 						<span class="muted">No published ports</span>
 					{/if}
+					<a class="add" href={addHref(s, host, info.group)}><FilePlus size={15} strokeWidth={1.75} />Add to config</a>
 				</div>
 				<div class="code">
 					<pre>{snippet(s)}</pre>
@@ -395,6 +396,20 @@
 		flex-wrap: wrap;
 		gap: 6px;
 		margin: 10px 0 8px;
+	}
+	.add {
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--accent);
+		font-size: var(--t-sm);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+		border-radius: var(--r-sm);
+	}
+	.add:hover :global(.lucide) {
+		transform: translateY(-1px);
 	}
 	.port {
 		padding: 1px 7px;
