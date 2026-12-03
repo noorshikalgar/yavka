@@ -11,6 +11,7 @@ mod http;
 mod jellyfin;
 mod kuma;
 mod portainer;
+mod proxmox;
 pub mod secret;
 
 use std::collections::HashMap;
@@ -277,6 +278,7 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
         Kind::Portainer => portainer::read(ctx).await,
         Kind::Uptimekuma => kuma::read(ctx).await,
         Kind::Homeassistant => hass::read(ctx).await,
+        Kind::Proxmox => proxmox::read(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }
