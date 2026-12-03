@@ -6,6 +6,7 @@
 
 mod arr;
 mod http;
+mod jellyfin;
 pub mod secret;
 
 use std::collections::HashMap;
@@ -266,6 +267,7 @@ impl Widgets {
 async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
     match ctx.spec.kind {
         Kind::Sonarr | Kind::Radarr => arr::read(ctx).await,
+        Kind::Jellyfin => jellyfin::read(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }

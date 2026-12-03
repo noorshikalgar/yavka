@@ -285,6 +285,13 @@ else
   ok "Docker discovery says whether it is on"
 fi
 
+# --- widgets ----------------------------------------------------------------
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/widgets")" = 401 ] || fail "widgets need a session"
+fetch /api/widgets
+expect 200 "widgets answer"
+[ "$(echo "$BODY" | jq_py "isinstance(d['widgets'], list)")" = True ] || fail "widgets are a list: $BODY"
+ok "widgets need a session and answer"
+
 # --- config editor --------------------------------------------------------
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/config")" = 401 ] || fail "the config editor needs a session"
 fetch /api/config

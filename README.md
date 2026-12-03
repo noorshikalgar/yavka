@@ -119,6 +119,27 @@ services:
 
 By default HTTP codes 200-399, 401 and 403 count as up, since an answer at all means the service is running. TLS certificates are not verified unless you ask, because homelabs often use self-signed ones and a check sends no secrets.
 
+### Widgets: numbers from your apps
+
+A service can show a few numbers from the app's own API on its tile: the download queue, blocked queries, running VMs. Yavka's server reads them; the browser only gets the numbers, never the keys.
+
+```yaml
+- name: Sonarr
+  url: http://sonarr.lan:8989
+  widget:
+    type: sonarr
+    key: ${SONARR_KEY}      # read from the environment variable SONARR_KEY
+```
+
+Write keys and passwords as `${NAME}`, and set `NAME` where Yavka runs (`environment:` in compose). With Docker secrets, set `NAME_FILE` to the secret's path instead (`SONARR_KEY_FILE: /run/secrets/sonarr_key`); the file is read each time, so a new key needs no restart. A key written straight into the file works too, but Yavka warns about it: anyone who can read the file can read the key.
+
+Every widget takes `url` (when the API is somewhere other than the service's `url`), `verify_tls: true` (to check the certificate; off by default) and `interval` (how often to read it, 10s to 1h, default 30s). When an app cannot be read, the tile keeps its last numbers, greyed out, and says why. Admins see the reason in full; everyone else sees only that it failed.
+
+| `type` | Shows | Needs |
+|---|---|---|
+| `sonarr`, `radarr` | queue, missing, health warnings | `key`: Settings, General, API Key |
+| `jellyfin` | playing now, movies, series, episodes | `key`: Dashboard, API Keys |
+
 ### The host panel
 
 The panel shows the machine Yavka runs on: CPU, memory, disks, temperature and network, updated every 5 s, with 15 minutes of network history.
