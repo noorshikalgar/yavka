@@ -1,0 +1,57 @@
+# Yavka as a Portainer stack.
+#
+# In Portainer: Stacks > Add stack > Web editor, paste this file, then fill in
+# the variables under "Environment variables" (all are optional):
+#
+#   YAVKA_PORT           port on the host            (default 8470)
+#   TZ                   your time zone              (default Etc/UTC)
+#   YAVKA_SETUP_CODE     first-run code, 8+ letters or digits; empty = read it from the log
+#   YAVKA_ALLOWED_HOSTS  names behind a reverse proxy, comma-separated, e.g. yavka.example.com
+#   YAVKA_DOCKER         tiles from Docker labels: tcp://docker-proxy:2375 (see below)
+#   YAVKA_IMAGE          another image or tag        (default ghcr.io/noorshikalgar/yavka:latest)
+#
+# Deploy, open http://<host>:8470 and enter the setup code. Without
+# YAVKA_SETUP_CODE, find it in Portainer under Containers > yavka > Logs.
+#
+# Widget keys: add them as variables too (e.g. SONARR_KEY), add the same names
+# under environment: below, and write key: ${SONARR_KEY} in config.yml.
+
+services:
+  yavka:
+    image: ${YAVKA_IMAGE:-ghcr.io/noorshikalgar/yavka:latest}
+    container_name: yavka
+    restart: unless-stopped
+    ports:
+      - "${YAVKA_PORT:-8470}:8470"
+    volumes:
+      - yavka-config:/config
+      - yavka-data:/data
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      YAVKA_SETUP_CODE: ${YAVKA_SETUP_CODE:-}
+      YAVKA_ALLOWED_HOSTS: ${YAVKA_ALLOWED_HOSTS:-}
+      YAVKA_DOCKER: ${YAVKA_DOCKER:-}
+      # SONARR_KEY: ${SONARR_KEY:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Tiles from Docker labels without handing Yavka the Docker socket: this
+  # proxy answers "list containers" and refuses everything else. To use it,
+  # remove the # signs below and set YAVKA_DOCKER to tcp://docker-proxy:2375.
+  # docker-proxy:
+  #   image: lscr.io/linuxserver/socket-proxy:latest
+  #   container_name: docker-proxy
+  #   restart: unless-stopped
+  #   environment:
+  #     CONTAINERS: 1
+  #     POST: 0
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #   read_only: true
+  #   tmpfs: [/run]
+
+volumes:
+  yavka-config:
+  yavka-data:
