@@ -177,7 +177,6 @@ async fn setup(
     st.clear_setup_code();
     st.limiter.succeed(&key);
     audit(&st.db, Some(&username), "setup", Some(&format!("admin created from {ip}"))).await;
-    tracing::info!("Setup done: admin {username:?} created");
 
     let token = session::create(&st.db, id, user_agent(&headers)).await?;
     let jar = jar.add(session::cookie(token, st.cfg.cookie_secure, &headers));

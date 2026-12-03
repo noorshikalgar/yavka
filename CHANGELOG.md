@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A clearer log. It starts with the version, commit and build date, where Yavka runs and as which user, every setting as understood, and a summary of the database and config. Each line has a UTC time, a level and a tag (`server`, `config`, `checks`, `widgets`, `docker`, `audit`, `auth`, `http`, `db`), with details as `name=value`.
+- `YAVKA_LOG` sets how much is logged (`error` to `trace`); `YAVKA_LOG_FORMAT=json` writes one JSON object per line for a log collector. `RUST_LOG` still works and wins when set.
+- Logged now: sign-ins and failed sign-ins, lockouts after too many wrong passwords, a widget that cannot read its app (once, not every refresh) and when it reads again, requests that fail or take over 2 seconds, and why the server stops. No password, key or chosen setup code is ever logged.
+- `yavka --version` and `/api/health` include the commit.
+
 ## 0.1.1 (2026-12-03)
 
 - The dashboard's summary row and tiles share one column grid: the summary cards end where the tiles end, and the radar sits right above the server panel, at every width.

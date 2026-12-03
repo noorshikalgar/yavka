@@ -9,7 +9,6 @@ use axum::routing::get;
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
-use tower_http::trace::TraceLayer;
 
 use crate::auth::session::CurrentUser;
 use crate::error::AppError;
@@ -17,6 +16,15 @@ use crate::guard;
 use crate::state::AppState;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The commit this was built from (12 characters), or "unknown".
+pub const COMMIT: &str = env!("YAVKA_COMMIT");
+/// The day it was built (the commit's date), `2026-12-03`, or "unknown".
+pub const BUILD_DATE: &str = env!("YAVKA_BUILD_DATE");
+
+/// `0.1.2 (1a2b3c4d5e6f, 2026-12-03, linux/aarch64)`.
+pub fn long_version() -> String {
+    format!("{VERSION} ({COMMIT}, {BUILD_DATE}, {}/{})", std::env::consts::OS, std::env::consts::ARCH)
+}
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
@@ -59,8 +67,29 @@ pub fn router(state: AppState) -> Router {
             "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
         ))
         .layer(header("cross-origin-opener-policy", "same-origin"))
-        .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn(log_request))
         .with_state(state)
+}
+
+/// One log line per request: debug normally, warn for a server error or a
+/// slow answer. The path only: no query string, headers or cookies.
+async fn log_request(req: axum::extract::Request, next: middleware::Next) -> axum::response::Response {
+    let started = std::time::Instant::now();
+    let method = req.method().clone();
+    let path = req.uri().path().chars().take(200).collect::<String>();
+    let res = next.run(req).await;
+    let ms = started.elapsed().as_millis() as u64;
+    let status = res.status().as_u16();
+    // The live stream stays open for as long as the page is; its time says nothing.
+    let slow = ms > 2000 && path != "/api/stream";
+    if status >= 500 {
+        tracing::warn!(%method, path, status, ms, "request failed");
+    } else if slow {
+        tracing::warn!(%method, path, status, ms, "slow request");
+    } else {
+        tracing::debug!(%method, path, status, ms, "request");
+    }
+    res
 }
 
 /// Caching for the web app's files. Hashed build files never change, so
@@ -118,5 +147,5 @@ async fn dashboard(axum::extract::State(st): axum::extract::State<AppState>, use
 
 /// Liveness for container health checks and the web app. Says nothing about the lab.
 async fn health() -> impl IntoResponse {
-    Json(json!({ "status": "ok", "version": VERSION }))
+    Json(json!({ "status": "ok", "version": VERSION, "commit": COMMIT }))
 }

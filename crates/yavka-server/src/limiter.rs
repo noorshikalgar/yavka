@@ -83,6 +83,13 @@ impl Limiter {
             let doublings = (e.failures - p.free - 1).min(16);
             let lock = p.first_lock.saturating_mul(1 << doublings).min(p.max_lock);
             e.locked_until = Some(now + lock);
+            // The key says what was locked: login-ip:192.168.1.40, login-user:asha.
+            tracing::warn!(
+                key,
+                failures = e.failures,
+                wait_s = lock.as_secs(),
+                "too many failures: locked out for a while"
+            );
         }
     }
 

@@ -28,6 +28,31 @@ pub async fn open(data_dir: &Path) -> anyhow::Result<SqlitePool> {
     Ok(pool)
 }
 
+/// One startup line about the database: where it is, how big, what is in
+/// it, and which migrations ran. Counts only; never any content.
+pub async fn log_summary(db: &SqlitePool, data_dir: &Path) {
+    let path = data_dir.join(DB_FILE);
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    let wal = path.with_file_name(format!("{DB_FILE}-wal"));
+    let mb = (size(&path) + size(&wal)) as f64 / 1_048_576.0;
+    let count = |table: &'static str| async move {
+        sqlx::query_scalar::<_, i64>(&format!("SELECT COUNT(*) FROM {table}")).fetch_one(db).await.unwrap_or(-1)
+    };
+    let migration: i64 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations").fetch_one(db).await.unwrap_or(-1);
+    let sqlite: String = sqlx::query_scalar("SELECT sqlite_version()").fetch_one(db).await.unwrap_or_default();
+    tracing::info!(
+        file = %path.display(),
+        size_mb = format!("{mb:.1}"),
+        accounts = count("users").await,
+        checks = count("checks").await,
+        events = count("events").await,
+        migration,
+        sqlite,
+        "database"
+    );
+}
+
 /// A private in-memory database for tests.
 #[cfg(test)]
 pub async fn open_memory() -> SqlitePool {
@@ -43,8 +68,25 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// Writes one audit entry. Never fails the request it belongs to.
+/// Writes one audit entry, and the same to the log (tag `audit`). Never
+/// fails the request it belongs to.
 pub async fn audit(db: &SqlitePool, actor: Option<&str>, event: &str, detail: Option<&str>) {
+    let words = match event {
+        "setup" => "first admin created",
+        "setup_failed" => "wrong setup code",
+        "login" => "signed in",
+        "login_failed" => "sign-in failed",
+        "password_changed" => "password changed",
+        "config.save" => "config saved in the editor",
+        other => other,
+    };
+    let user = actor.unwrap_or("-");
+    let detail = detail.unwrap_or("");
+    if event.ends_with("_failed") {
+        tracing::warn!(target: "audit", user, detail, "{words}");
+    } else {
+        tracing::info!(target: "audit", user, detail, "{words}");
+    }
     let res = sqlx::query("INSERT INTO audit_log (at, actor, event, detail) VALUES (?, ?, ?, ?)")
         .bind(now())
         .bind(actor)

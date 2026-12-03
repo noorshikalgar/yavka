@@ -38,8 +38,10 @@ services:
       #   - /var/run/docker.sock:/var/run/docker.sock:ro
     # group_add: ["988"]
     environment:
-      # How much goes into the log (this is the default; yavka=debug for more):
-      RUST_LOG: yavka=info,tower_http=warn
+      # How much goes into the log: error, warn, info (the default) or debug.
+      # YAVKA_LOG: debug
+      # json for a log collector such as Loki; text (the default) for reading:
+      # YAVKA_LOG_FORMAT: json
       # Names besides IPs, localhost and .lan/.local/.home.arpa/.internal, e.g. behind a reverse proxy:
       # YAVKA_ALLOWED_HOSTS: yavka.example.com
       # Choose the first-run setup code instead of reading it from the log:
