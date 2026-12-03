@@ -430,6 +430,9 @@ bookmarks:
 
 <style>
 	.wrap {
+		/* The side column (radar above, server panel below) and its gap. */
+		--side-w: 300px;
+		--side-gap: var(--s6);
 		max-width: 1360px;
 		min-height: 100vh;
 		margin: 0 auto;
@@ -548,15 +551,18 @@ bookmarks:
 		flex: 1;
 		padding-bottom: var(--s6);
 	}
+	/* The hero uses the same two columns and gap as the body below it, so the
+	   summary numbers end where the tiles end, and the radar sits right above
+	   the side panel. */
 	.hero {
 		padding: var(--s6) 0 var(--s5);
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--s7);
+		gap: var(--side-gap);
 		align-items: center;
 	}
 	.hero.with-scope {
-		grid-template-columns: minmax(0, 1fr) 260px;
+		grid-template-columns: minmax(0, 1fr) var(--side-w);
 	}
 	.hero-scope {
 		display: flex;
@@ -768,11 +774,11 @@ bookmarks:
 	.body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--s6);
+		gap: var(--side-gap);
 		align-items: start;
 	}
 	.body.with-aside {
-		grid-template-columns: minmax(0, 1fr) 300px;
+		grid-template-columns: minmax(0, 1fr) var(--side-w);
 	}
 	aside {
 		position: sticky;
@@ -1020,12 +1026,35 @@ bookmarks:
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
+	/* The side column folds under the tiles; the radar moves under the
+	   headline, smaller and beside its legend, so both halves stay one column
+	   and their edges still line up. */
 	@media (max-width: 1080px) {
-		.body.with-aside {
+		.body.with-aside,
+		.hero.with-scope {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.hero {
+			gap: var(--s5);
 		}
 		aside {
 			position: static;
+		}
+		.kpis {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+		.hero-scope {
+			order: 2;
+			flex-direction: row;
+			justify-content: center;
+			gap: var(--s5);
+		}
+		.hero-scope :global(.scope) {
+			max-width: 168px;
+		}
+		.legend {
+			flex-direction: column;
+			gap: var(--s2);
 		}
 	}
 	@media (max-width: 760px) {
@@ -1048,22 +1077,9 @@ bookmarks:
 		.hero,
 		.hero.with-scope {
 			padding: var(--s5) 0 var(--s4);
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--s5);
 		}
-		/* A smaller radar beside its legend, so the tiles come sooner. */
-		.hero-scope {
-			order: 2;
-			flex-direction: row;
-			justify-content: center;
-			gap: var(--s5);
-		}
-		.hero-scope :global(.scope) {
-			max-width: 168px;
-		}
-		.legend {
-			flex-direction: column;
-			gap: var(--s2);
+		.kpis {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		h1 {
 			font-size: 29px;
