@@ -2,6 +2,7 @@
 
 mod app;
 mod auth;
+mod backup;
 mod checks;
 mod db;
 mod docker;
@@ -26,10 +27,15 @@ use crate::state::AppState;
 /// `yavka healthcheck`: asks the running server for /api/health and exits 0
 /// or 1. Lets the container check itself without curl in the image.
 fn healthcheck() -> std::process::ExitCode {
+    if server_answers() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE }
+}
+
+/// Whether a Yavka server answers on this machine's port.
+fn server_answers() -> bool {
     use std::io::{Read, Write};
     use std::time::Duration;
     let port = Settings::from_env().map(|c| c.bind.port()).unwrap_or(settings::DEFAULT_PORT);
-    let ok = (|| -> std::io::Result<bool> {
+    (|| -> std::io::Result<bool> {
         let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
         let mut stream = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
         stream.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -38,8 +44,7 @@ fn healthcheck() -> std::process::ExitCode {
         stream.take(4096).read_to_string(&mut reply)?;
         Ok(reply.starts_with("HTTP/1.1 200"))
     })()
-    .unwrap_or(false);
-    if ok { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE }
+    .unwrap_or(false)
 }
 
 fn main() -> anyhow::Result<std::process::ExitCode> {
@@ -53,11 +58,21 @@ fn main() -> anyhow::Result<std::process::ExitCode> {
             let user = std::env::args().nth(2);
             return tokio::runtime::Builder::new_current_thread().enable_all().build()?.block_on(reset_password(user));
         }
+        Some(cmd @ ("backup" | "restore")) => {
+            let arg = std::env::args().nth(2).map(std::path::PathBuf::from);
+            let restore = cmd == "restore";
+            return tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(backup_or_restore(restore, arg));
+        }
         Some("help" | "--help" | "-h") => {
             println!(
                 "yavka {}\n\n\
                  yavka                          run the server\n\
                  yavka reset-password [USER]    set a new random password and sign USER out everywhere\n\
+                 yavka backup [FOLDER]          copy the database and config into FOLDER (default: DATA/backups)\n\
+                 yavka restore BACKUP           put a backup back (stop the server first)\n\
                  yavka healthcheck              exit 0 if the local server answers (for Docker)\n\
                  yavka --version                print the version",
                 app::VERSION
@@ -83,6 +98,43 @@ async fn reset_password(user: Option<String>) -> anyhow::Result<std::process::Ex
         }
         Err(e) => {
             eprintln!("{e}");
+            Ok(std::process::ExitCode::FAILURE)
+        }
+    }
+}
+
+/// `yavka backup [FOLDER]` and `yavka restore BACKUP`.
+async fn backup_or_restore(restore: bool, arg: Option<std::path::PathBuf>) -> anyhow::Result<std::process::ExitCode> {
+    let cfg = Settings::from_env()?;
+    let result = if restore {
+        let Some(from) = arg else {
+            eprintln!("Which backup? For example: yavka restore /data/backups/yavka-20261203-071500");
+            return Ok(std::process::ExitCode::FAILURE);
+        };
+        if server_answers() {
+            eprintln!(
+                "Yavka is running. Stop it first, then restore from a one-off container:\n  \
+                 docker stop yavka\n  \
+                 docker run --rm --volumes-from yavka --entrypoint /yavka <image> restore {}\n  \
+                 docker start yavka",
+                from.display()
+            );
+            return Ok(std::process::ExitCode::FAILURE);
+        }
+        backup::restore(&cfg.data_dir, &cfg.config_dir, &from).await.map(|safety| {
+            println!("Restored {}.", from.display());
+            println!("What was there before is in {}.", safety.display());
+        })
+    } else {
+        let into = arg.unwrap_or_else(|| backup::default_dir(&cfg.data_dir));
+        backup::backup(&cfg.data_dir, &cfg.config_dir, &into)
+            .await
+            .map(|dest| println!("Backed up to {}", dest.display()))
+    };
+    match result {
+        Ok(()) => Ok(std::process::ExitCode::SUCCESS),
+        Err(e) => {
+            eprintln!("{e:#}");
             Ok(std::process::ExitCode::FAILURE)
         }
     }
