@@ -68,6 +68,9 @@ describe('summary and headline', () => {
 		expect(h.text + h.accent).toBe('Two services need a look');
 		expect(h.lede).toBe('The other one is running normally.');
 		expect(headline(summarize([st('a', 'pending')]), 0).text).toBe('Checking your lab');
+		const early = headline(summarize([st('a', 'up'), st('b', 'pending'), st('c', 'pending')]), 0);
+		expect(early.text + early.accent).toBe('All quiet so far');
+		expect(early.lede).toBe('1 of 3 answering; 2 still being checked.');
 		expect(headline(summarize([]), 0).text).toBe('Nothing is checked yet');
 	});
 	it('lists issues, down first', () => {

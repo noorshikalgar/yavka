@@ -1,11 +1,14 @@
 // The live connection: every check result and activity line as it happens,
 // over one Server-Sent Events stream. Reconnects on its own.
 import { SvelteMap } from 'svelte/reactivity';
-import { fetchEvents, fetchStatus, type HealthEvent, type Status } from './health.ts';
+import { fetchEvents, fetchStatus, type HealthEvent, type Status, type StatusList } from './health.ts';
 import { fetchHost, type HostStats } from './host.ts';
 import { fetchWidgets, type WidgetState } from './widgets.ts';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
+
+/** What the page loader already read, so the first paint shows it (no jump when it arrives). */
+export type LiveSeed = { status: StatusList | null; events: HealthEvent[] | null; widgets: WidgetState[] | null };
 
 export class Live {
 	statuses = new SvelteMap<string, Status>();
@@ -29,6 +32,28 @@ export class Live {
 	private timer: ReturnType<typeof setInterval> | undefined;
 	private skew = 0;
 	private retry: ReturnType<typeof setTimeout> | undefined;
+
+	/** Fill in what the page loader read. Call before the first render. */
+	seed(s: LiveSeed) {
+		if (s.status) this.putStatuses(s.status);
+		if (s.events) this.events = s.events;
+		if (s.widgets) this.putWidgets(s.widgets);
+	}
+
+	private putStatuses(s: StatusList) {
+		// Use the server's clock for "ago", in case this device's clock is off.
+		this.skew = s.now - Date.now() / 1000;
+		this.now = s.now;
+		const ids = new Set(s.services.map((x) => x.id));
+		for (const id of [...this.statuses.keys()]) if (!ids.has(id)) this.statuses.delete(id);
+		for (const x of s.services) this.statuses.set(x.id, x);
+	}
+
+	private putWidgets(list: WidgetState[]) {
+		const ids = new Set(list.map((x) => x.id));
+		for (const id of [...this.widgets.keys()]) if (!ids.has(id)) this.widgets.delete(id);
+		for (const x of list) this.widgets.set(x.id, x);
+	}
 
 	start(hooks: { dashboard?: () => void; signout?: () => void }) {
 		this.hooks = hooks;
@@ -57,11 +82,7 @@ export class Live {
 			}
 		);
 		const widgets = fetchWidgets().then(
-			(w) => {
-				const ids = new Set(w.widgets.map((x) => x.id));
-				for (const id of [...this.widgets.keys()]) if (!ids.has(id)) this.widgets.delete(id);
-				for (const x of w.widgets) this.widgets.set(x.id, x);
-			},
+			(w) => this.putWidgets(w.widgets),
 			() => {
 				/* tiles keep the numbers they have */
 			}
@@ -69,12 +90,7 @@ export class Live {
 		try {
 			const [s, e] = await Promise.all([fetchStatus(), fetchEvents(100)]);
 			this.statusError = null;
-			// Use the server's clock for "ago", in case this device's clock is off.
-			this.skew = s.now - Date.now() / 1000;
-			this.now = s.now;
-			const ids = new Set(s.services.map((x) => x.id));
-			for (const id of [...this.statuses.keys()]) if (!ids.has(id)) this.statuses.delete(id);
-			for (const x of s.services) this.statuses.set(x.id, x);
+			this.putStatuses(s);
 			this.events = e.events;
 		} catch (e) {
 			// Tiles keep what they show; try again soon.
