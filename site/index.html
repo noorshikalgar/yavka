@@ -85,13 +85,16 @@ h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15; letter-spacing: -.0
 @media (max-width: 760px) { .pair, .phone { grid-template-columns: 1fr; } .phone figure { max-width: 280px; } }
 
 /* install */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 0; overflow-x: auto; }
-.tabs button { font: 600 15px var(--sans); color: var(--muted); background: none; border: 0; padding: 12px 16px; min-height: 44px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-.tabs button[aria-selected=true] { color: var(--text); border-color: var(--accent); }
+/* The underline is drawn inside each tab (box-shadow), so nothing pokes out of
+   the bar: overflow-x: auto would otherwise turn 1px of overhang into a scrollbar. */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tabs button { font: 600 15px var(--sans); color: var(--muted); background: none; border: 0; padding: 12px 16px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected=true] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .tabs button:hover { color: var(--text); }
 .panel { position: relative; }
 pre { margin: 0; background: var(--tile); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r) var(--r); padding: 56px 24px 20px;overflow-x: auto; font-size: 15px; line-height: 1.6; color: var(--text); }
 pre .c { color: var(--muted); }
+.panel:has(.copy[hidden]) pre { padding-top: 20px; }
 .copy { position: absolute; top: 10px; right: 10px; font: 600 14px var(--sans); color: var(--text-2); background: var(--raise); border: 1px solid var(--line-2); border-radius: 6px; min-height: 32px; padding: 0 12px; cursor: pointer; }
 .copy:hover { color: var(--text); }
 .steps { margin: 32px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
