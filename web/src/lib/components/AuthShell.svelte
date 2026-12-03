@@ -2,6 +2,7 @@
 	// The quiet frame around the setup and sign-in forms.
 	import type { Snippet } from 'svelte';
 	import Mark from './Mark.svelte';
+	import Wordmark from './Wordmark.svelte';
 	import ThemeSwitch from './ThemeSwitch.svelte';
 
 	let { title, lede, version, children }: { title: string; lede: string; version?: string; children: Snippet } =
@@ -11,7 +12,7 @@
 <div class="shell">
 	<div class="top"><ThemeSwitch /></div>
 	<main class="card" aria-labelledby="auth-title">
-		<div class="brand"><Mark size={32} /><b>YAVKA</b></div>
+		<div class="brand"><Mark size={32} /><Wordmark size={21} /></div>
 		<h1 id="auth-title">{title}</h1>
 		<p class="lede">{lede}</p>
 		{@render children()}
@@ -47,10 +48,6 @@
 		align-items: center;
 		gap: var(--s3);
 		margin-bottom: var(--s5);
-	}
-	.brand b {
-		font-weight: 700;
-		letter-spacing: 0.2em;
 	}
 	.card:hover .brand :global(.mark) {
 		transform: rotate(-20deg);

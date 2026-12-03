@@ -24,6 +24,7 @@
 	} from '@lucide/svelte';
 	import { invalidate } from '$app/navigation';
 	import Mark from '#lib/components/Mark.svelte';
+	import Wordmark from '#lib/components/Wordmark.svelte';
 	import ServerStatus from '#lib/components/ServerStatus.svelte';
 	import ThemeSwitch from '#lib/components/ThemeSwitch.svelte';
 	import AccountMenu from '#lib/components/AccountMenu.svelte';
@@ -61,6 +62,8 @@
 	let today = $state('');
 
 	const live = new Live();
+	// Only the first load seeds; after that the live stream is newer than any reload.
+	live.seed(untrack(() => data.seed));
 	const total = $derived(dash ? serviceCount(dash.groups) : 0);
 	const shown = $derived(dash ? filterGroups(dash.groups, query, (id) => live.statuses.get(id)?.state) : []);
 	const shownLinks = $derived(dash ? filterLinks(dash.bookmarks, query) : []);
@@ -213,7 +216,7 @@ bookmarks:
 		<header>
 			<a class="brand" href="/" aria-label="Yavka home">
 				<Mark />
-				<b>YAVKA</b>
+				<Wordmark />
 			</a>
 
 			<label class="search" class:off={total === 0}>
@@ -258,7 +261,7 @@ bookmarks:
 					<div class="hero-text">
 						<p class="eyebrow">
 							<CalendarDays size={15} strokeWidth={1.75} /><span>{dash.title} · {today}</span>
-							{#if sum.lastCheck}<span class="sep">·</span><span>checked {ago(sum.lastCheck, live.now)}</span>{/if}
+							{#if sum.lastCheck}<span class="sep">·</span><span title={new Date(sum.lastCheck * 1000).toLocaleString()}>checked {ago(sum.lastCheck, live.now)}</span>{/if}
 						</p>
 						<h1 id="title" aria-live="polite">{head.text}{#if head.accent}<em>{head.accent}</em>{/if}{head.accent ? '.' : ''}</h1>
 						<p class="lede">{head.lede}</p>
@@ -315,7 +318,7 @@ bookmarks:
 								</div>
 								<div class="kpi">
 									<div class="kpi-h"><Clock size={15} strokeWidth={1.75} />Last check</div>
-									<div class="n small-n">{sum.lastCheck ? ago(sum.lastCheck, live.now) : '—'}</div>
+									<div class="n small-n" title={sum.lastCheck ? new Date(sum.lastCheck * 1000).toLocaleString() : undefined}>{sum.lastCheck ? ago(sum.lastCheck, live.now) : '—'}</div>
 									<div class="sub">{plural(total, 'service')} in {plural(dash.groups.length, 'group')}</div>
 								</div>
 							</div>
@@ -447,13 +450,9 @@ bookmarks:
 		display: flex;
 		align-items: center;
 		gap: var(--s3);
+		min-height: 32px;
 		text-decoration: none;
 		border-radius: var(--r-md);
-	}
-	.brand b {
-		font-weight: 700;
-		font-size: var(--t-base);
-		letter-spacing: 0.2em;
 	}
 	.brand:hover :global(.mark) {
 		transform: rotate(-20deg);
@@ -953,8 +952,9 @@ bookmarks:
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
-		padding: 2px 6px;
-		margin: -2px -6px;
+		min-height: 32px;
+		padding: 0 6px;
+		margin: -5px -6px;
 		border: 0;
 		border-radius: var(--r-sm);
 		background: none;

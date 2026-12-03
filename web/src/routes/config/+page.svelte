@@ -22,6 +22,7 @@
 	import AddServiceDialog from '#lib/components/AddServiceDialog.svelte';
 	import DiffView from '#lib/components/DiffView.svelte';
 	import Mark from '#lib/components/Mark.svelte';
+	import Wordmark from '#lib/components/Wordmark.svelte';
 	import ThemeSwitch from '#lib/components/ThemeSwitch.svelte';
 	import { ApiError } from '#lib/api.ts';
 	import {
@@ -316,7 +317,7 @@
 	<header>
 		<a class="brand" href="/" aria-label="Yavka home">
 			<Mark />
-			<b>YAVKA</b>
+			<Wordmark />
 		</a>
 		<a class="back" href="/"><ArrowLeft size={17} strokeWidth={1.75} />Dashboard</a>
 		<div class="hright">
@@ -543,11 +544,6 @@
 		gap: var(--s3);
 		text-decoration: none;
 		border-radius: var(--r-md);
-	}
-	.brand b {
-		font-weight: 700;
-		font-size: var(--t-base);
-		letter-spacing: 0.2em;
 	}
 	.brand:hover :global(.mark) {
 		transform: rotate(-20deg);
@@ -1037,7 +1033,7 @@
 		}
 	}
 	@media (max-width: 420px) {
-		.brand b {
+		.brand :global(.wm) {
 			display: none;
 		}
 	}

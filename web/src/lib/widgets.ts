@@ -15,7 +15,7 @@ export type WidgetState = {
 	failed_at: number | null;
 };
 
-export const fetchWidgets = () => getJson<{ widgets: WidgetState[] }>('/api/widgets');
+export const fetchWidgets = (fetcher?: typeof fetch) => getJson<{ widgets: WidgetState[] }>('/api/widgets', { fetcher });
 
 export const APP_NAMES: Record<string, string> = {
 	sonarr: 'Sonarr',

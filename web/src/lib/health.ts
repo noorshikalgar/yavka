@@ -30,8 +30,9 @@ export type HealthEvent = {
 	detail: string | null;
 };
 
-export const fetchStatus = () => getJson<{ services: Status[]; now: number }>('/api/status');
-export const fetchEvents = (limit = 30) => getJson<{ events: HealthEvent[] }>(`/api/events?limit=${limit}`);
+export type StatusList = { services: Status[]; now: number };
+export const fetchStatus = (fetcher?: typeof fetch) => getJson<StatusList>('/api/status', { fetcher });
+export const fetchEvents = (limit = 30, fetcher?: typeof fetch) => getJson<{ events: HealthEvent[] }>(`/api/events?limit=${limit}`, { fetcher });
 export const checkNow = (id: string) =>
 	postJson<Status>(`/api/services/${id.split('/').map(encodeURIComponent).join('/')}/check`, {});
 
@@ -170,8 +171,9 @@ export function headline(s: Summary, issueCount: number): { text: string; accent
 		};
 	}
 	if (issueCount === 0) {
-		const lede = s.pending ? `${s.up} of ${s.checked} answering; ${s.pending} still being checked.` : `All ${s.checked} checked services are answering.`;
-		return { text: 'All quiet', accent: null, lede };
+		// Right after a start most checks are still running: say so, not "all quiet".
+		if (s.pending) return { text: 'All quiet ', accent: 'so far', lede: `${s.up} of ${s.checked} answering; ${s.pending} still being checked.` };
+		return { text: 'All quiet', accent: null, lede: `All ${s.checked} checked services are answering.` };
 	}
 	const verb = issueCount === 1 ? 'needs' : 'need';
 	const rest = s.checked - issueCount - s.pending;
