@@ -77,6 +77,48 @@ async fn sonarr_with_its_key() {
 }
 
 #[tokio::test]
+async fn jellyfin_with_its_token() {
+    let app = Router::new()
+        .route(
+            "/Sessions",
+            get(|h: HeaderMap| async move {
+                let auth = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
+                if auth != "MediaBrowser Token=\"jf-key\"" {
+                    return json_or(StatusCode::UNAUTHORIZED, json!(null));
+                }
+                json_or(StatusCode::OK, json!([{ "NowPlayingItem": { "Name": "x" } }]))
+            }),
+        )
+        .route("/Items/Counts", get(|| async { json_or(StatusCode::OK, json!({ "MovieCount": 3 })) }));
+    let base = serve(app).await;
+    let (w, _dir) = widgets().await;
+    let s = w
+        .read(
+            "media/jellyfin",
+            &widget(
+                "type: jellyfin
+key: jf-key
+",
+                &base,
+            ),
+        )
+        .await;
+    assert_eq!(values(&s), [("Playing".into(), "1".into()), ("Movies".into(), "3".into())], "{:?}", s.error);
+    let s = w
+        .read(
+            "media/jf2",
+            &widget(
+                "type: jellyfin
+key: nope
+",
+                &base,
+            ),
+        )
+        .await;
+    assert!(s.error.unwrap().contains("Jellyfin refused the key"));
+}
+
+#[tokio::test]
 async fn failures_in_words_keep_the_last_numbers() {
     let base = serve(arr_app()).await;
     let (w, _dir) = widgets().await;
