@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2026-12-03)
 
 - A clearer log. It starts with the version, commit and build date, where Yavka runs and as which user, every setting as understood, and a summary of the database and config. Each line has a UTC time, a level and a tag (`server`, `config`, `checks`, `widgets`, `docker`, `audit`, `auth`, `http`, `db`), with details as `name=value`.
 - `YAVKA_LOG` sets how much is logged (`error` to `trace`); `YAVKA_LOG_FORMAT=json` writes one JSON object per line for a log collector. `RUST_LOG` still works and wins when set.
