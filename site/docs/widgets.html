@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Widgets and keys · Yavka docs</title>
+<meta name="description" content="Show live numbers from Sonarr, Radarr, Jellyfin, Pi-hole, AdGuard Home, Portainer, Uptime Kuma, Home Assistant, Proxmox and TrueNAS, and give Yavka their keys with Compose, Portainer or Docker secrets.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: Widgets and keys</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html" aria-current="page">Widgets and keys</a>
+					<ol>
+						<li><a href="#basics">A widget on a tile</a></li>
+						<li><a href="#keys">How keys reach Yavka</a></li>
+						<li><a href="#compose">Docker Compose</a></li>
+						<li><a href="#portainer">Portainer</a></li>
+						<li><a href="#docker-run">docker run</a></li>
+						<li><a href="#secrets">Docker secrets</a></li>
+						<li><a href="#options">Options for every widget</a></li>
+						<li><a href="#apps">The apps</a></li>
+						<li><a href="#trouble">When a widget fails</a></li>
+					</ol>
+				</li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Configure</p>
+		<h1>Widgets and keys</h1>
+		<p class="lede">A widget puts a few live numbers from an app on its tile: the download queue, blocked queries, running VMs. Yavka's server reads them with the app's key; your browser only ever gets the numbers.</p>
+
+		<h2 id="basics">A widget on a tile</h2>
+		<p>Add <code>widget:</code> to a service, indented under it like its other settings. It names the app with <code>type</code>, and gives the key:</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">groups:
+  - name: Media
+    services:
+      - name: Radarr
+        url: http://192.168.1.20:7878
+        widget:
+          type: radarr
+          key: ${RADARR_KEY}</code></pre></div>
+		<p>The widget reads the app at the service's <code>url</code>. Yavka has widgets for these apps; each has its own section below:</p>
+		<ul class="icons">
+			<li><a href="#sonarr">sonarr</a></li><li><a href="#sonarr">radarr</a></li><li><a href="#jellyfin">jellyfin</a></li><li><a href="#pihole">pihole</a></li><li><a href="#adguard">adguard</a></li><li><a href="#portainer-widget">portainer</a></li><li><a href="#uptimekuma">uptimekuma</a></li><li><a href="#homeassistant">homeassistant</a></li><li><a href="#proxmox">proxmox</a></li><li><a href="#truenas">truenas</a></li>
+		</ul>
+
+		<h2 id="keys">How keys reach Yavka</h2>
+		<p>You could write a key straight into <code>config.yml</code>, but then anyone who can read the file has it, and so does your git history. Instead, write <code>${NAME}</code>, and Yavka reads the key from the environment variable <code>NAME</code> of its own container. That takes two sides:</p>
+		<ol class="steps">
+			<li><span><b>In config.yml</b>: <code>key: ${RADARR_KEY}</code>. This says which variable to read.</span></li>
+			<li><span><b>On the Yavka container</b>: an environment variable <code>RADARR_KEY</code> holding the actual key. How you set it depends on how you run Yavka: see below.</span></li>
+		</ol>
+		<ul>
+			<li><b>You choose the names.</b> Any name works, as long as it is letters, digits and <code>_</code>, and does not start with a digit. This page uses <code>SONARR_KEY</code>, <code>RADARR_KEY</code>, <code>ADGUARD_PASSWORD</code> and so on.</li>
+			<li><b>The whole value</b> must be <code>${NAME}</code>: <code>key: abc-${KEY}</code> is refused.</li>
+			<li><code>${NAME}</code> works in <code>key</code>, <code>password</code> and <code>username</code>.</li>
+			<li>The variable goes on <b>Yavka's</b> container, not on Radarr's.</li>
+			<li>Environment variables are read when the container starts, so after adding one, recreate the container: <code>docker compose up -d</code>, or <b>Update the stack</b> in Portainer.</li>
+		</ul>
+		<p>A key written straight into the file still works, but Yavka shows a warning about it.</p>
+
+		<h2 id="compose">Docker Compose</h2>
+		<p>Add each key under <code>environment:</code> of the <code>yavka</code> service:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    image: ghcr.io/noorshikalgar/yavka:latest
+    # ...
+    environment:
+      SONARR_KEY: 3f2a9c0d7e1b4a5f8c6d2e0b9a7f1c3d
+      RADARR_KEY: 8b1e4d7a2c9f0e3b6a5d8c1f4e7b0a2d
+      ADGUARD_PASSWORD: correct horse battery staple</code></pre></div>
+		<div class="note warn"><p><b>A password with a <code>$</code> in it:</b> Compose (and Portainer) read <code>$</code> in their own files as the start of a variable, so write it twice. A password <code>pa$word</code> goes in as <code>ADGUARD_PASSWORD: pa$$word</code>. API keys are letters and digits, so they never need this. <code>config.yml</code> is not read by Compose, so <code>${NAME}</code> there is always left for Yavka.</p></div>
+		<p>To keep keys out of <code>docker-compose.yml</code> too, put them in a <code>.env</code> file next to it, which Compose reads by itself, and refer to them:</p>
+		<div class="code"><div class="file">.env</div><pre><code class="sh">SONARR_KEY=3f2a9c0d7e1b4a5f8c6d2e0b9a7f1c3d
+RADARR_KEY=8b1e4d7a2c9f0e3b6a5d8c1f4e7b0a2d</code></pre></div>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">    environment:
+      SONARR_KEY: ${SONARR_KEY}
+      RADARR_KEY: ${RADARR_KEY}</code></pre></div>
+		<p>Then <code>docker compose up -d</code>.</p>
+
+		<h2 id="portainer">Portainer</h2>
+		<p>In a Portainer stack it takes <b>two steps</b>, and the second one is easy to miss. A variable you add below the editor only fills in <code>${...}</code> inside the stack file. It does not reach the container by itself.</p>
+		<ol class="steps">
+			<li><span>Open the stack, and under <b>Environment variables</b> click <b>Add an environment variable</b>: name <code>RADARR_KEY</code>, value your Radarr key.</span></li>
+			<li><span>In the stack file, under <code>environment:</code> of the <code>yavka</code> service, add a line that passes it on. The stack file from the repository has these lines ready, with a <code>#</code> in front: remove the <code>#</code>.
+				<div class="code" style="margin-top:10px"><div class="file">Stack file, in Portainer's editor</div><pre><code class="yaml">    environment:
+      YAVKA_SETUP_CODE: ${YAVKA_SETUP_CODE:-}
+      YAVKA_ALLOWED_HOSTS: ${YAVKA_ALLOWED_HOSTS:-}
+      YAVKA_DOCKER: ${YAVKA_DOCKER:-}
+      RADARR_KEY: ${RADARR_KEY:-}    # add this line</code></pre></div></span></li>
+			<li><span>Click <b>Update the stack</b>.</span></li>
+			<li><span>In <code>config.yml</code> (account menu, <b>Edit the config</b>), write <code>key: ${RADARR_KEY}</code> in the Radarr widget.</span></li>
+		</ol>
+		<p>To check that it arrived: <b>Containers</b>, <b>yavka</b>, <b>Inspect</b>, and look for <code>RADARR_KEY</code> under <code>Env</code>.</p>
+		<div class="note"><p><b>Two different <code>${...}</code>.</b> In the stack file, <code>${RADARR_KEY:-}</code> is filled in by Portainer, from the variable below the editor. In <code>config.yml</code>, <code>${RADARR_KEY}</code> is read by Yavka, from its container's environment. The line in step 2 connects the two.</p></div>
+
+		<h2 id="docker-run">docker run</h2>
+		<p>Add one <code>-e</code> per key:</p>
+		<div class="code"><pre><code class="sh">docker run -d --name yavka --restart unless-stopped \
+  -p 8470:8470 \
+  -v yavka-config:/config -v yavka-data:/data \
+  -e SONARR_KEY=3f2a9c0d7e1b4a5f8c6d2e0b9a7f1c3d \
+  -e RADARR_KEY=8b1e4d7a2c9f0e3b6a5d8c1f4e7b0a2d \
+  ghcr.io/noorshikalgar/yavka:latest</code></pre></div>
+		<p>To change a key later, remove the container (<code>docker rm -f yavka</code>; the volumes keep everything) and run it again with the new value.</p>
+
+		<h2 id="secrets">Docker secrets</h2>
+		<p>Instead of <code>NAME</code>, set <code>NAME_FILE</code> to the path of a file holding the key. Yavka reads the file each time it reads the widget, so a new key in the file needs no restart.</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    # ...
+    environment:
+      PROXMOX_KEY_FILE: /run/secrets/proxmox_key
+    secrets: [proxmox_key]
+
+secrets:
+  proxmox_key:
+    file: ./secrets/proxmox_key.txt</code></pre></div>
+		<p><code>config.yml</code> stays the same: <code>key: ${PROXMOX_KEY}</code>.</p>
+
+		<h2 id="options">Options for every widget</h2>
+		<div class="table"><table>
+			<thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>type</code></td><td>required</td><td>Which app: one of the names <a href="#apps">below</a>.</td></tr>
+				<tr><td><code>url</code></td><td>the service's <code>url</code></td><td>Where to reach the app's API, when that is not the address the tile opens. For example, the tile opens <code>https://radarr.example.com</code> through your proxy, but Yavka should ask <code>http://192.168.1.20:7878</code> directly.</td></tr>
+				<tr><td><code>interval</code></td><td><code>30s</code></td><td>How often to read it: <code>10s</code> to <code>1h</code>.</td></tr>
+				<tr><td><code>verify_tls</code></td><td><code>false</code></td><td><code>true</code> checks the app's TLS certificate. Off by default, since homelab apps often use self-signed ones.</td></tr>
+				<tr><td><code>key</code>, <code>username</code>, <code>password</code>, <code>slug</code>, <code>entities</code></td><td></td><td>What the app needs: see each app below.</td></tr>
+			</tbody>
+		</table></div>
+
+		<h2 id="apps">The apps</h2>
+
+		<h3 id="sonarr">Sonarr and Radarr</h3>
+		<p><b>Shows:</b> the download queue, how many monitored episodes or movies are missing, and health warnings.<br>
+		<b>Needs:</b> <code>key</code>, the API key from Sonarr or Radarr: <b>Settings</b>, <b>General</b>, <b>API Key</b>.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Sonarr
+        url: http://192.168.1.20:8989
+        widget:
+          type: sonarr
+          key: ${SONARR_KEY}
+      - name: Radarr
+        url: http://192.168.1.20:7878
+        widget:
+          type: radarr
+          key: ${RADARR_KEY}</code></pre></div>
+
+		<h3 id="jellyfin">Jellyfin</h3>
+		<p><b>Shows:</b> what is playing now, and how many movies, series and episodes the library has.<br>
+		<b>Needs:</b> <code>key</code>: in Jellyfin, <b>Dashboard</b>, <b>API Keys</b>, then <b>+</b> to make one (name it Yavka).</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Jellyfin
+        url: http://192.168.1.20:8096
+        widget:
+          type: jellyfin
+          key: ${JELLYFIN_KEY}</code></pre></div>
+
+		<h3 id="pihole">Pi-hole</h3>
+		<p><b>Shows:</b> queries today, blocked, the share blocked, and clients; or "Blocking off" when blocking is disabled.<br>
+		<b>Needs:</b> <code>password</code>, if Pi-hole has one:</p>
+		<ul>
+			<li><b>Pi-hole 6:</b> the web password, or better, an app password: <b>Settings</b>, <b>Web interface / API</b>, <b>Configure app password</b>.</li>
+			<li><b>Pi-hole 5:</b> the API token: <b>Settings</b>, <b>API</b>, <b>Show API token</b>.</li>
+			<li>No password on Pi-hole: leave <code>password</code> out.</li>
+		</ul>
+		<p>A <code>url</code> ending in <code>/admin</code> is fine: Yavka finds the API at the root.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Pi-hole
+        url: http://192.168.1.2/admin
+        widget:
+          type: pihole
+          password: ${PIHOLE_PASSWORD}</code></pre></div>
+
+		<h3 id="adguard">AdGuard Home</h3>
+		<p><b>Shows:</b> queries, blocked, the share blocked and the average answer time; or "Protection off".<br>
+		<b>Needs:</b> <code>username</code> and <code>password</code>, the ones you sign in to AdGuard Home with. Give both or neither (neither only if AdGuard Home has no login). The user name is not secret, so it may be written in the file, or read from the environment like the password.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: AdGuard Home
+        url: http://192.168.1.2
+        widget:
+          type: adguard
+          username: admin                    # or ${ADGUARD_USER}
+          password: ${ADGUARD_PASSWORD}</code></pre></div>
+		<p>The names <code>adguardhome</code> and <code>adguard-home</code> work for <code>type</code> too.</p>
+
+		<h3 id="portainer-widget">Portainer</h3>
+		<p><b>Shows:</b> running and stopped containers, unhealthy ones and stacks, added up over all your environments, and any environment that is down.<br>
+		<b>Needs:</b> <code>key</code>, an access token: in Portainer, click your user name, <b>My account</b>, <b>Access tokens</b>, <b>Add access token</b>.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Portainer
+        url: https://192.168.1.20:9443
+        widget:
+          type: portainer
+          key: ${PORTAINER_KEY}</code></pre></div>
+
+		<h3 id="uptimekuma">Uptime Kuma</h3>
+		<p><b>Shows:</b> how many monitors are up, down, pending or in maintenance, and the uptime over 24 hours.<br>
+		<b>Needs:</b> <code>slug</code>, the name of a <b>status page</b> in its address: for <code>http://kuma.lan:3001/status/home</code>, the slug is <code>home</code>. No key: status pages are public. The numbers cover the monitors on that status page.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Uptime Kuma
+        url: http://192.168.1.20:3001
+        widget:
+          type: uptimekuma
+          slug: home</code></pre></div>
+
+		<h3 id="homeassistant">Home Assistant</h3>
+		<p><b>Shows:</b> up to 4 entities you choose, such as a temperature or a door; without <code>entities</code>, the version and the home's name.<br>
+		<b>Needs:</b> <code>key</code>, a long-lived access token: your profile (bottom left), <b>Security</b>, <b>Long-lived access tokens</b>, <b>Create token</b>.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Home Assistant
+        url: http://192.168.1.40:8123
+        widget:
+          type: homeassistant
+          key: ${HASS_KEY}
+          entities:                          # optional, up to 4
+            - sensor.outside_temperature
+            - binary_sensor.front_door
+            - light.living_room</code></pre></div>
+		<p>Entity ids are in Home Assistant under <b>Settings</b>, <b>Devices &amp; services</b>, <b>Entities</b>. <code>hass</code> and <code>home-assistant</code> work for <code>type</code> too.</p>
+
+		<h3 id="proxmox">Proxmox VE</h3>
+		<p><b>Shows:</b> nodes online, VMs and LXC containers running, and CPU and memory in use across the cluster.<br>
+		<b>Needs:</b> <code>key</code>, an API token, written as <code>user@realm!tokenid=secret</code>. To make one that can only read:</p>
+		<ol class="steps">
+			<li><span><b>Datacenter</b>, <b>Permissions</b>, <b>API Tokens</b>, <b>Add</b>. User <code>root@pam</code>, Token ID <code>yavka</code>. Keep <b>Privilege Separation</b> ticked. Copy the secret it shows: Proxmox shows it only once.</span></li>
+			<li><span><b>Datacenter</b>, <b>Permissions</b>, <b>Add</b>, <b>API Token Permission</b>. Path <code>/</code>, token <code>root@pam!yavka</code>, role <code>PVEAuditor</code>.</span></li>
+			<li><span>The key is the two joined: <code>root@pam!yavka=</code> followed by the secret.</span></li>
+		</ol>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: Proxmox VE
+        url: https://192.168.1.10:8006
+        widget:
+          type: proxmox
+          key: ${PROXMOX_KEY}       # root@pam!yavka=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</code></pre></div>
+		<p><code>pve</code> works for <code>type</code> too.</p>
+
+		<h3 id="truenas">TrueNAS</h3>
+		<p><b>Shows:</b> how many pools are healthy, open alerts, uptime and the version.<br>
+		<b>Needs:</b> <code>key</code>, an API key: the user menu at the top right, <b>API Keys</b>, <b>Add</b>.</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">      - name: TrueNAS
+        url: https://192.168.1.50
+        widget:
+          type: truenas
+          key: ${TRUENAS_KEY}</code></pre></div>
+
+		<h2 id="trouble">When a widget fails</h2>
+		<p>If an app cannot be read, its tile keeps the last numbers it had, greyed out, and says that reading failed. Signed in as the admin, you see why, in plain words. The usual causes:</p>
+		<div class="table"><table>
+			<thead><tr><th>The message says</th><th>What to do</th></tr></thead>
+			<tbody>
+				<tr><td>The environment variable … is not set</td><td>The key is not on Yavka's container. With Portainer, check <a href="#portainer">step 2</a>. Then recreate the container.</td></tr>
+				<tr><td>… refused the key (HTTP 401) or (HTTP 403)</td><td>The key is wrong, was deleted, or has too few rights (Proxmox: the PVEAuditor role).</td></tr>
+				<tr><td>… has no … (HTTP 404)</td><td><code>url</code> points somewhere else, or the app is too old. Use the app's own address, without a path.</td></tr>
+				<tr><td>Cannot connect, or timed out</td><td>The address does not work from the Yavka server. Inside Docker, <code>localhost</code> is Yavka itself: use the host's IP.</td></tr>
+			</tbody>
+		</table></div>
+		<p>Missing an app you use? <a href="https://github.com/noorshikalgar/yavka/issues">Open an issue</a> and say which numbers you would want on its tile.</p>
+
+		<nav class="pager" aria-label="Previous and next page">
+			<a href="checks.html"><small>Previous</small>Health checks</a>
+			<a class="next" href="docker.html"><small>Next</small>Tiles from Docker</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

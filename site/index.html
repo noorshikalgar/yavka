@@ -29,7 +29,14 @@
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
 body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
-a { color: var(--accent); text-underline-offset: 3px; }
+a { color: var(--accent); text-decoration: none; }
+/* Links in running text: own colour, thin amber underline, amber on hover. */
+main p a, footer a {
+	color: var(--text); text-decoration: underline; text-decoration-color: rgba(215,168,93,.5);
+	text-decoration-thickness: 1px; text-underline-offset: 4px; transition: color .15s, text-decoration-color .15s;
+}
+main p a:hover, footer a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+footer a { color: var(--text-2); }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 img { max-width: 100%; height: auto; display: block; }
 code, pre { font-family: var(--mono); }
@@ -103,6 +110,7 @@ pre .c { color: var(--muted); }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; color: var(--text-2); }
 .steps li::before { content: counter(s); font: 600 14px var(--mono); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
 
+.more { margin: 28px 0 0; color: var(--text-2); }
 .checks { columns: 2 300px; column-gap: 40px; margin: 0; padding: 0; list-style: none; }
 .checks li { break-inside: avoid; padding: 0 0 16px 30px; position: relative; color: var(--text-2); }
 .checks li::before { content: ''; position: absolute; left: 0; top: 7px; width: 14px; height: 8px; border-left: 2px solid var(--ok); border-bottom: 2px solid var(--ok); transform: rotate(-45deg); }
@@ -131,6 +139,7 @@ footer p { margin: 0; }
 			<a class="opt" href="#features">Features</a>
 			<a class="opt" href="#security">Security</a>
 			<a href="#install">Install</a>
+			<a href="docs/">Docs</a>
 			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
 		</nav>
 	</div>
@@ -143,7 +152,7 @@ footer p { margin: 0; }
 		<p class="lede">Yavka is a homepage for the services you run at home. It checks each one from the server, reads live numbers from your apps, and shows the machine's vitals. The whole lab lives in one YAML file you can keep in git.</p>
 		<div class="cta">
 			<a class="btn primary" href="#install">Install in a minute</a>
-			<a class="btn" href="https://github.com/noorshikalgar/yavka">Read the code</a>
+			<a class="btn" href="docs/">Read the docs</a>
 		</div>
 		<figure class="shot">
 			<img src="img/dashboard.png" width="2160" height="1350" alt="The Yavka dashboard: a headline saying one service, Nextcloud, needs a look, four summary numbers, a radar of every checked service, and tiles grouped as Media, Network and Infrastructure with live numbers from Jellyfin, Sonarr, Pi-hole, Proxmox and TrueNAS.">
@@ -265,7 +274,7 @@ volumes:
 			<div class="panel" role="tabpanel" id="p-portainer" aria-labelledby="t-portainer" hidden>
 <pre><code><span class="c"># Stacks › Add stack › Web editor, then paste</span>
 <span class="c"># deploy/portainer-stack.yml from the repository.</span>
-<span class="c"># Optional variables: YAVKA_PORT, TZ, YAVKA_SETUP_CODE,</span>
+<span class="c"># Optional variables: YAVKA_PORT, YAVKA_SETUP_CODE,</span>
 <span class="c"># YAVKA_ALLOWED_HOSTS, YAVKA_DOCKER.</span>
 <span class="c"># The setup code: Containers › yavka › Logs.</span></code></pre>
 				<button class="copy" type="button" hidden>Copy</button>
@@ -275,6 +284,7 @@ volumes:
 				<li><span>Choose the admin's name and password.</span></li>
 				<li><span>Add your services in <code>config.yml</code>, or with <b>Add a service</b> in the browser. The dashboard updates as you save.</span></li>
 			</ol>
+			<p class="more">Step by step, with examples for every setting: <a href="docs/">read the docs</a>.</p>
 		</div>
 	</section>
 </main>
@@ -282,7 +292,7 @@ volumes:
 <footer>
 	<div class="wrap">
 		<p>Yavka is old Russian spy slang for a safe house: the place where you check in.</p>
-		<p>AGPL-3.0 · <a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a></p>
+		<p>AGPL-3.0 · <a href="docs/">Docs</a> · <a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a></p>
 	</div>
 </footer>
 

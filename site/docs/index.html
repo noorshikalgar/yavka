@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · Yavka docs</title>
+<meta name="description" content="Install Yavka with Docker Compose, docker run or Portainer, sign in, and add your first service.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: Getting started</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./" aria-current="page">Getting started</a>
+					<ol>
+						<li><a href="#install">Install</a></li>
+						<li><a href="#first-sign-in">First sign-in</a></li>
+						<li><a href="#where">Where the config lives</a></li>
+						<li><a href="#edit">Two ways to edit it</a></li>
+						<li><a href="#first-service">Your first service</a></li>
+						<li><a href="#next">Next steps</a></li>
+					</ol>
+				</li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html">Tiles from Docker</a></li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs</p>
+		<h1>Getting started</h1>
+		<p class="lede">Install Yavka, sign in, and put your first service on the dashboard. It takes about five minutes.</p>
+
+		<p>Yavka is one Docker image, about 19 MB, for amd64 and arm64 (so a Raspberry Pi works too). It keeps two things:</p>
+		<ul>
+			<li><b>The config</b> in <code>/config</code>: <code>config.yml</code>, which lists your services. You write this.</li>
+			<li><b>The data</b> in <code>/data</code>: the account, check history and activity. Yavka writes this.</li>
+		</ul>
+
+		<h2 id="install">Install</h2>
+		<p>Pick how you run containers.</p>
+		<div class="tabs" role="tablist" aria-label="How to install">
+			<button role="tab" id="t-compose" aria-controls="p-compose" aria-selected="true">Docker Compose</button>
+			<button role="tab" id="t-portainer" aria-controls="p-portainer" aria-selected="false" tabindex="-1">Portainer</button>
+			<button role="tab" id="t-run" aria-controls="p-run" aria-selected="false" tabindex="-1">docker run</button>
+		</div>
+		<div role="tabpanel" id="p-compose" aria-labelledby="t-compose">
+			<p>Save this as <code>docker-compose.yml</code> in a folder of its own, then run <code>docker compose up -d</code> in that folder.</p>
+			<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    image: ghcr.io/noorshikalgar/yavka:latest
+    container_name: yavka
+    restart: unless-stopped
+    ports:
+      - "8470:8470"
+    volumes:
+      - yavka-config:/config
+      - yavka-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  yavka-config:
+  yavka-data:</code></pre></div>
+			<p>The repository's <a href="https://github.com/noorshikalgar/yavka/blob/main/deploy/docker-compose.yml">deploy/docker-compose.yml</a> has every option in it, commented out.</p>
+		</div>
+		<div role="tabpanel" id="p-portainer" aria-labelledby="t-portainer" hidden>
+			<ol class="steps">
+				<li><span>In Portainer, open <b>Stacks</b>, then <b>Add stack</b>, and name it <code>yavka</code>.</span></li>
+				<li><span>Choose <b>Web editor</b> and paste in <a href="https://github.com/noorshikalgar/yavka/blob/main/deploy/portainer-stack.yml">deploy/portainer-stack.yml</a>.</span></li>
+				<li><span>Below the editor, under <b>Environment variables</b>, add any you want. All are optional: <code>YAVKA_PORT</code> (default 8470), <code>YAVKA_SETUP_CODE</code>, <code>YAVKA_ALLOWED_HOSTS</code>, <code>YAVKA_DOCKER</code>.</span></li>
+				<li><span>Click <b>Deploy the stack</b>.</span></li>
+			</ol>
+			<div class="note"><p><b>Keys for widgets need one more step in Portainer.</b> A variable you add below the editor only fills in <code>${...}</code> inside the stack file. It reaches Yavka only when the stack file also lists it under <code>environment:</code>. See <a href="widgets.html#portainer">Widgets: Portainer</a>.</p></div>
+		</div>
+		<div role="tabpanel" id="p-run" aria-labelledby="t-run" hidden>
+			<div class="code"><pre><code class="sh">docker run -d --name yavka --restart unless-stopped \
+  -p 8470:8470 \
+  -v yavka-config:/config -v yavka-data:/data \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  ghcr.io/noorshikalgar/yavka:latest</code></pre></div>
+		</div>
+
+		<h2 id="first-sign-in">First sign-in</h2>
+		<ol class="steps">
+			<li><span>Open <code>http://&lt;your-server&gt;:8470</code>, for example <code>http://192.168.1.20:8470</code>.</span></li>
+			<li><span>Yavka asks for a <b>setup code</b>. It prints one in its log when it starts:
+				<div class="code" style="margin-top:10px"><pre><code class="sh">docker logs yavka
+# ... Yavka is not set up yet. Open it in a browser and enter this setup code: 7KQM-4XPD</code></pre></div>
+				In Portainer, the log is under <b>Containers</b>, <b>yavka</b>, <b>Logs</b>. The code stops whoever reaches the page first from taking over your lab. To pick the code yourself, set <code>YAVKA_SETUP_CODE</code> (8 or more letters or digits).</span></li>
+			<li><span>Choose a username and password for the admin account. You are signed in, and the dashboard is empty until you add services.</span></li>
+		</ol>
+
+		<h2 id="where">Where the config lives</h2>
+		<p>Everything on the dashboard comes from one file, <code>config.yml</code>, in Yavka's config folder. On the first start Yavka writes a starter file there, with commented examples, plus <code>config.schema.json</code> for editors that understand it.</p>
+		<div class="table"><table>
+			<thead><tr><th>Running</th><th>Config folder</th></tr></thead>
+			<tbody>
+				<tr><td>Docker</td><td><code>/config</code> inside the container: the <code>yavka-config</code> volume, or a folder of yours mounted there</td></tr>
+				<tr><td>Natively on Linux or macOS</td><td><code>~/.config/yavka</code></td></tr>
+				<tr><td>Natively on Windows</td><td><code>%APPDATA%\yavka</code></td></tr>
+			</tbody>
+		</table></div>
+
+		<h2 id="edit">Two ways to edit it</h2>
+		<h3 id="edit-browser">In the browser (easiest)</h3>
+		<p>Signed in as the admin, open the account menu at the top right and choose <b>Edit the config</b>. This works whatever way you installed Yavka, including Portainer, and needs no access to the server's files. The editor:</p>
+		<ul>
+			<li>checks the text as you type and marks the line of any mistake;</li>
+			<li>shows what will change before you save (<kbd>Ctrl</kbd> + <kbd>S</kbd>), and refuses to save a config that is broken;</li>
+			<li>keeps the last 30 versions of each file, which you can load back;</li>
+			<li>has <b>Add a service</b>, a short form that writes the service into the file for you.</li>
+		</ul>
+
+		<h3 id="edit-file">As a file on disk</h3>
+		<p>If you would rather edit <code>config.yml</code> in your own editor, or keep it in git, mount a folder of yours as <code>/config</code> instead of the volume. Yavka runs as user 10001, not root, so the folder must be writable for it. Either give the folder to that user, or run Yavka as yourself:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    # ... as above, but:
+    user: "1000:1000"              # your own ids: run `id -u` and `id -g`
+    volumes:
+      - ./yavka:/config            # create the folder first: mkdir yavka
+      - yavka-data:/data</code></pre></div>
+		<p>Yavka notices when you save the file and reloads a moment later. With VS Code and its YAML extension you get completion and checks as you type, from <code>config.schema.json</code>.</p>
+
+		<h2 id="first-service">Your first service</h2>
+		<p>Open the editor and replace what is there with this, changing the address to one of your own services:</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">title: My lab
+
+groups:
+  - name: Media
+    services:
+      - name: Jellyfin
+        url: http://192.168.1.20:8096
+        description: Movies and shows</code></pre></div>
+		<p>Save it. A <b>Jellyfin</b> tile appears in a <b>Media</b> group, and within half a minute it shows whether Jellyfin is up, with its response time. That is a whole working config: everything else is optional.</p>
+		<div class="note ok"><p><b>Indentation matters.</b> YAML uses spaces, never tabs, to show what belongs to what. If the tile does not appear, the editor marks the line it could not read. <a href="config.html#yaml">YAML in five minutes</a> covers the rules.</p></div>
+
+		<h2 id="next">Next steps</h2>
+		<div class="cards">
+			<a href="config.html"><b>The config file</b><span>Groups, services, bookmarks, icons, and splitting it into files.</span></a>
+			<a href="widgets.html"><b>Widgets and keys</b><span>Live numbers from Sonarr, Pi-hole, Proxmox and more, and how to give Yavka their keys.</span></a>
+			<a href="checks.html"><b>Health checks</b><span>How "up" is decided, and how to check a port, a keyword or a container.</span></a>
+			<a href="docker.html"><b>Tiles from Docker</b><span>Labels on your containers, so new services show up by themselves.</span></a>
+			<a href="host.html"><b>The host panel</b><span>CPU, memory, disks and network of the machine Yavka runs on.</span></a>
+			<a href="running.html"><b>Running Yavka</b><span>Settings, a domain name, backups, updates and a lost password.</span></a>
+		</div>
+
+		<nav class="pager" aria-label="Next page">
+			<a class="next" href="config.html"><small>Next</small>The config file</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiles from Docker · Yavka docs</title>
+<meta name="description" content="Let Yavka read your Docker containers' labels, so a new service gets a tile when you start it. With a socket proxy or the socket itself.">
+<meta name="theme-color" content="#0c0c0c">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="docs.css">
+<script src="docs.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+	<div class="bar">
+		<a class="brand" href="../" aria-label="Yavka home">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true">Yavka</span>
+			<span class="tag">docs</span>
+		</a>
+		<nav aria-label="Site">
+			<a class="opt" href="../">Home</a>
+			<a href="./">Docs</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<div class="layout">
+	<aside class="side">
+		<button class="menu" type="button" aria-expanded="false">Pages: Tiles from Docker</button>
+		<nav aria-label="Docs pages">
+			<p class="label">Docs</p>
+			<ol>
+				<li><a href="./">Getting started</a></li>
+				<li><a href="config.html">The config file</a></li>
+				<li><a href="checks.html">Health checks</a></li>
+				<li><a href="widgets.html">Widgets and keys</a></li>
+				<li><a href="docker.html" aria-current="page">Tiles from Docker</a>
+					<ol>
+						<li><a href="#access">Give Yavka access</a></li>
+						<li><a href="#labels">Label your containers</a></li>
+						<li><a href="#links">Links and checks</a></li>
+						<li><a href="#merge">Labels and config.yml together</a></li>
+						<li><a href="#suggest">Suggestions</a></li>
+						<li><a href="#settings">Settings</a></li>
+					</ol>
+				</li>
+				<li><a href="host.html">The host panel</a></li>
+				<li><a href="running.html">Running Yavka</a></li>
+			</ol>
+		</nav>
+	</aside>
+
+	<main id="main">
+	<article>
+		<p class="crumb">Docs › Configure</p>
+		<h1>Tiles from Docker</h1>
+		<p class="lede">Yavka can read your containers' labels and make tiles from them, so a new service shows up on the dashboard when you start it. This is optional, and off until you turn it on.</p>
+
+		<p>Yavka only ever <b>reads the list of containers</b>. It never starts, stops or changes anything.</p>
+
+		<h2 id="access">Give Yavka access</h2>
+		<p>Set <code>YAVKA_DOCKER</code> to where Docker's API is. There are two ways.</p>
+
+		<h3 id="proxy">A socket proxy (recommended)</h3>
+		<p>A small proxy holds the Docker socket and passes on only the container list, refusing everything else. Even if someone took over Yavka, they could not control Docker through it.</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    image: ghcr.io/noorshikalgar/yavka:latest
+    # ...
+    environment:
+      YAVKA_DOCKER: tcp://docker-proxy:2375
+
+  docker-proxy:
+    image: lscr.io/linuxserver/socket-proxy:latest
+    container_name: docker-proxy
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1      # allow listing containers
+      POST: 0            # refuse every change
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs: [/run]</code></pre></div>
+		<p>In Portainer, the stack file has the proxy ready at the bottom: remove the <code>#</code> signs in front of it, and set the variable <code>YAVKA_DOCKER</code> to <code>tcp://docker-proxy:2375</code>.</p>
+
+		<h3 id="socket">The socket itself</h3>
+		<p>Simpler, but less safe: whoever controls a process holding the Docker socket controls Docker, and <code>:ro</code> does not change that. Yavka runs as a normal user, so it also needs the socket's group:</p>
+		<div class="code"><div class="file">docker-compose.yml</div><pre><code class="yaml">services:
+  yavka:
+    # ...
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    group_add: ["988"]          # the socket's group: stat -c %g /var/run/docker.sock
+    environment:
+      YAVKA_DOCKER: unix:///var/run/docker.sock</code></pre></div>
+		<p>When Docker cannot be reached, the tiles stay where they were, their checks say why, and the config panel shows the reason.</p>
+
+		<h2 id="labels">Label your containers</h2>
+		<p>A container with <code>yavka.enable: "true"</code> gets a tile. Every other label is optional:</p>
+		<div class="code"><div class="file">docker-compose.yml (your app's)</div><pre><code class="yaml">services:
+  jellyfin:
+    image: jellyfin/jellyfin
+    ports: ["8096:8096"]
+    labels:
+      yavka.enable: "true"
+      yavka.group: Media
+      yavka.name: Jellyfin
+      yavka.icon: film
+      yavka.description: Movies and shows
+      yavka.tags: media, video</code></pre></div>
+		<p>Label values are text, so write <code>"true"</code> and <code>"8096"</code> in quotes.</p>
+		<div class="table"><table>
+			<thead><tr><th>Label</th><th>Default</th><th>What it does</th></tr></thead>
+			<tbody>
+				<tr><td><code>yavka.enable</code></td><td></td><td><code>"true"</code> makes a tile. <code>"false"</code> means never, and stops Yavka from suggesting it.</td></tr>
+				<tr><td><code>yavka.group</code></td><td><code>docker.group</code>, or "Containers"</td><td>The group to put the tile in.</td></tr>
+				<tr><td><code>yavka.name</code></td><td>the container's name</td><td>The name on the tile.</td></tr>
+				<tr><td><code>yavka.icon</code></td><td>guessed from the name</td><td>An icon from <a href="config.html#icons">the list</a>.</td></tr>
+				<tr><td><code>yavka.description</code></td><td></td><td>One short line under the name.</td></tr>
+				<tr><td><code>yavka.tags</code></td><td></td><td>Search words, separated by commas.</td></tr>
+				<tr><td><code>yavka.url</code></td><td>the published port</td><td>The address the tile opens. See <a href="#links">Links and checks</a>.</td></tr>
+				<tr><td><code>yavka.port</code></td><td>the most web-like one</td><td>Which published port to link to, when there are several. By default Yavka prefers common web ports (80, 443, 8080, 8443, 3000 and so on), judged by the port inside the container.</td></tr>
+				<tr><td><code>yavka.check</code></td><td>see below</td><td><code>false</code>, <code>true</code>, <code>container</code>, an address to check, or <code>tcp://host:port</code>.</td></tr>
+			</tbody>
+		</table></div>
+		<p>Changing labels means recreating that container (<code>docker compose up -d</code>). Yavka reads the container list every 10 seconds, so the tile changes soon after.</p>
+
+		<h2 id="links">Links and checks</h2>
+		<ul>
+			<li><b>Without <code>yavka.url</code></b>, the tile links to the container's published port, on the host name you opened Yavka with: open Yavka at <code>http://192.168.1.20:8470</code>, and the Jellyfin tile links to <code>http://192.168.1.20:8096</code>. Its check asks Docker whether the container is running and healthy.</li>
+			<li><b>With <code>yavka.url</code></b>, the tile links there and gets an ordinary HTTP check, like a service in <code>config.yml</code>.</li>
+		</ul>
+		<div class="code"><div class="file">docker-compose.yml (your app's)</div><pre><code class="yaml">    labels:
+      yavka.enable: "true"
+      yavka.url: https://jellyfin.example.com
+      yavka.check: http://192.168.1.20:8096/health   # check this instead</code></pre></div>
+		<p>A container without published ports and without <code>yavka.url</code> still gets a tile with a container check, but no link.</p>
+
+		<h2 id="merge">Labels and config.yml together</h2>
+		<p>You can use both. A labelled container joins the group of the same name from <code>config.yml</code>, or a new group after them. If <code>config.yml</code> already has a service with the same name in that group, <b>config.yml wins</b>, and the config panel says so. Widgets are set in <code>config.yml</code> only.</p>
+
+		<h2 id="suggest">Suggestions</h2>
+		<p>Containers that publish a port but have no labels are <b>suggested</b>. Admins see a Docker panel saying how many have no tile, with the labels (or the <code>config.yml</code> lines) to copy for each, and <b>Add to config</b>, which opens the editor with the service filled in.</p>
+		<p>Containers already in <code>config.yml</code> (by name or by published port), containers labelled <code>yavka.enable: "false"</code>, and Yavka itself are not suggested.</p>
+
+		<h2 id="settings">Settings</h2>
+		<p>Optional, in <code>config.yml</code>:</p>
+		<div class="code"><div class="file">config.yml</div><pre><code class="yaml">docker:
+  group: Apps          # the group for containers whose labels name none
+  host: nas.lan        # links use this host name, not the one in your browser
+  suggest: false       # no suggestions</code></pre></div>
+		<p>Set <code>host</code> when you open Yavka by one name (say, through a reverse proxy) but the containers' ports are reached by another. With <code>host</code> set, tiles without <code>yavka.url</code> link to <code>http://nas.lan:&lt;port&gt;</code> (https for ports 443 and 8443 inside the container), and get an HTTP check of that address instead of asking Docker.</p>
+
+		<nav class="pager" aria-label="Previous and next page">
+			<a href="widgets.html"><small>Previous</small>Widgets and keys</a>
+			<a class="next" href="host.html"><small>Next</small>The host panel</a>
+		</nav>
+	</article>
+	</main>
+</div>
+
+<footer>
+	<div class="bar">
+		<p>Yavka 0.1 · AGPL-3.0</p>
+		<p><a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a> · <a href="https://github.com/noorshikalgar/yavka/issues">Report a problem</a></p>
+	</div>
+</footer>
+</body>
+</html>
