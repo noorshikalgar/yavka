@@ -1,27 +1,45 @@
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="The Yavka dashboard: a headline saying what needs a look, four summary numbers, a radar of every checked service, and tiles with live numbers from Jellyfin, Sonarr, Pi-hole, Proxmox and TrueNAS." width="900">
+</p>
+
 # Yavka
 
 A self-hosted homepage for your homelab, with the calm of a spy's operations console.
 
 *Yavka* (явка) is old spy slang for a safe house: the place where you check in.
 
-> Status: early development. Nothing to install yet.
+- **Live health checks.** HTTP, TCP or container checks run on the server, with 24 hours of history on every tile. A service is down after two misses in a row, so one glitch does not flap it.
+- **Numbers from your apps.** Proxmox, TrueNAS, Pi-hole, AdGuard Home, Portainer, Jellyfin, Sonarr, Radarr, Uptime Kuma and Home Assistant. The server reads them; API keys never reach the browser.
+- **The host's vitals.** CPU, memory, disks, temperature and network, every 5 s.
+- **Tiles from Docker labels.** Start a container with `yavka.enable=true` and its tile appears.
+- **One YAML file you can keep in git.** Split it into files if you like, or edit it in the browser with a diff, a check before saving and a backup of every version.
+- **Secure by default.** Sign-in required, a setup code for the first account, no open proxy, brute-force lockout, and a tiny image with no shell.
+- **Readable.** Large type, every colour checked for contrast, problems first, keyboard shortcuts, and a layout that works on a phone. Two themes.
+- **Small.** One Docker image of about 19 MB, for amd64 and arm64.
 
-## What it will do
+| | |
+|---|---|
+| ![The config editor reviewing a change before saving](docs/screenshots/editor.png) | ![The dashboard in the Black Metal theme](docs/screenshots/black-metal.png) |
+| The config editor: review the diff, then save. | The Black Metal theme. |
 
-- Show every service in your lab with live status, response time and 24-hour history. The checks run on the server, not in your browser.
-- Find Docker containers from their labels and suggest tiles for them.
-- Show the host's CPU, memory, disk, temperature and network.
-- Read live numbers from Proxmox, Pi-hole/AdGuard, Portainer, Jellyfin, Sonarr/Radarr, Uptime Kuma, Home Assistant and TrueNAS.
-- Keep the config in one YAML file you can put in git, and also let you edit it in the browser.
-- Be secure by default:
-  - admin login;
-  - no open proxy;
-  - API keys never reach the browser.
-- Ship as one small Docker image.
+## Install
+
+With Docker:
+
+```sh
+docker run -d --name yavka --restart unless-stopped \
+  -p 8470:8470 \
+  -v yavka-config:/config -v yavka-data:/data \
+  ghcr.io/noorshikalgar/yavka:latest
+```
+
+With Compose, use [deploy/docker-compose.yml](deploy/docker-compose.yml): every option is in it, commented. In Portainer, go to Stacks, Add stack, Web editor, and paste [deploy/portainer-stack.yml](deploy/portainer-stack.yml); its options are variables you fill in below the editor.
+
+The image runs as a non-root user with a read-only root filesystem and no capabilities. It has the server binary, the web app and CA certificates, and nothing else.
 
 ## First run
 
-1. Start Yavka (see Docker below) and open `http://<your-server>:8470`.
+1. Open `http://<your-server>:8470`.
 2. Yavka asks for a **setup code**, which it prints in its log:
    ```sh
    docker logs yavka
@@ -29,6 +47,7 @@ A self-hosted homepage for your homelab, with the calm of a spy's operations con
    ```
    This stops whoever reaches the page first from taking over your lab. To choose the code yourself, set `YAVKA_SETUP_CODE`.
 3. Choose the admin's username and password. You are signed in.
+4. Add your services in `config.yml` (below), or with **Add a service** in the browser's config editor. The dashboard updates as you save.
 
 ## Your lab: config.yml
 
@@ -270,6 +289,51 @@ It prints a new random password and signs that account out everywhere.
 
 Yavka answers to IP addresses, `localhost`, single-word names (`homelab`) and local-only domains (`.lan`, `.local`, `.home.arpa`, `.internal`) out of the box. For any other name, such as `yavka.example.com` behind a reverse proxy, add it to `YAVKA_ALLOWED_HOSTS`. Requests for other names are refused, which protects your lab from DNS rebinding attacks.
 
+## Backups
+
+Everything Yavka keeps is in two places: the config folder (`/config`) and the database (`/data/yavka.db`: accounts, check history, activity, config editor backups). One command copies both, safely, while Yavka runs:
+
+```sh
+docker exec yavka /yavka backup
+# Backed up to /data/backups/yavka-20261203-071500
+```
+
+The backup is a folder with `yavka.db` and `config/`. It lands in the data volume, so copy it somewhere else as well, or point it at a mounted folder: `docker exec yavka /yavka backup /backups`.
+
+```sh
+docker cp yavka:/data/backups/yavka-20261203-071500 ./
+```
+
+To restore, stop Yavka and run the restore from a one-off container that shares its volumes:
+
+```sh
+docker stop yavka
+docker run --rm --volumes-from yavka -v "$PWD:/backup:ro" --entrypoint /yavka \
+  ghcr.io/noorshikalgar/yavka:latest restore /backup/yavka-20261203-071500
+docker start yavka
+```
+
+The restore checks the backup first and refuses one that is damaged or not Yavka's. It saves what was there before as `/data/backups/before-restore-…`, so a restore can be undone the same way. The config folder becomes exactly the backup's.
+
+`scripts/drill.sh` rehearses all of this on a real container: it backs up a running Yavka, deletes the container and both volumes, restores into new ones, and checks that the password, config and history all came back.
+
+## Security
+
+Yavka knows where everything in your lab lives, so it is careful by default:
+
+- **Sign-in is required** for everything except the health check and the sign-in pages themselves. The first account needs the setup code from the log.
+- **Passwords** are hashed with Argon2id. After 5 wrong passwords the account and the address are locked out, and each further miss doubles the wait (up to 15 minutes). A wrong password and an unknown user get the same answer in the same time.
+- **Sessions** are random tokens in an HttpOnly, SameSite cookie; only a hash is stored. Signing out ends the session on the server.
+- **Cross-site requests and DNS rebinding are refused:** writes must come from Yavka's own page, and Yavka only answers to the host names it expects (see [Reaching Yavka by a domain name](#reaching-yavka-by-a-domain-name)).
+- **No open proxy.** The server only contacts the addresses in your config, never one the browser names.
+- **Keys stay on the server.** Widget keys come from environment variables or Docker secrets. The browser gets the numbers, and non-admins do not even get error details.
+- **Strict headers:** a Content-Security-Policy with no inline scripts, no framing, no referrer, no sniffing.
+- **Docker access is read-only** in what Yavka does: it lists containers and nothing else, ideally through a socket proxy.
+
+`scripts/attack.py` tests all of this from the outside, the way an attacker would: over 100 checks covering access without a session, path traversal in the config editor and the file server, cross-site writes, DNS rebinding, SSRF, broken and oversized input, YAML bombs, user enumeration, session handling, a non-admin trying admin actions, leaked secrets and brute force.
+
+Found a security problem? Please open a private security advisory on GitHub rather than a public issue.
+
 ## Development
 
 You need Rust 1.85+, Node 22 and pnpm.
@@ -291,15 +355,25 @@ Tests:
 ```sh
 cargo test && cargo clippy --all-targets -- -D warnings
 cd web && pnpm check && pnpm test
-scripts/smoke.sh http://127.0.0.1:8470   # against a running server
+scripts/smoke.sh http://127.0.0.1:8470   # end to end, against a fresh server
+python scripts/attack.py http://127.0.0.1:8470 --user asha --password '...' --viewer-db data/yavka.db
+bash scripts/drill.sh                      # backup and restore, on the Docker image
 ```
+
+A demo lab for trying the widgets without the real apps: `python scripts/fake-apps.py` answers like Sonarr, Jellyfin, Pi-hole, Proxmox and the rest on port 2400, and `bash scripts/demo/run.sh` starts the Docker image with a made-up lab that reads from it, on port 8473.
 
 Docker:
 
 ```sh
 docker build -f deploy/Dockerfile -t yavka .
 docker compose -f deploy/docker-compose.yml up -d
+# both architectures; the server is cross-compiled, nothing is emulated
+docker buildx build -f deploy/Dockerfile --platform linux/amd64,linux/arm64 -t yavka .
 ```
+
+The landing page is plain HTML in [site/](site); a push to `main` that changes it publishes it to GitHub Pages ([.github/workflows/pages.yml](.github/workflows/pages.yml)). Screenshots come from the demo lab: `python scripts/screenshots.py`.
+
+A tag like `v0.2.0` pushed to GitHub publishes the image for both architectures to the GitHub container registry ([.github/workflows/release.yml](.github/workflows/release.yml)).
 
 Settings come from environment variables:
 
@@ -327,4 +401,4 @@ The research, design spec, build plan and visual concepts are in [docs/design](d
 
 ## Licence
 
-AGPL-3.0-only. Icons are from [Lucide](https://lucide.dev) (ISC). Fonts are Atkinson Hyperlegible Next and Mono (SIL Open Font License).
+AGPL-3.0-only. Icons are from [Lucide](https://lucide.dev) (ISC). Fonts are Atkinson Hyperlegible Next and Mono, and Unbounded for the wordmark (all SIL Open Font License).

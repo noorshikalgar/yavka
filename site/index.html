@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yavka, a homelab dashboard</title>
+<meta name="description" content="A self-hosted homepage for your homelab: live health checks, numbers from your apps, the host's vitals, and a config you keep in git. One 19 MB Docker image.">
+<meta name="theme-color" content="#0c0c0c">
+<meta property="og:title" content="Yavka, a homelab dashboard">
+<meta property="og:description" content="Live health checks, numbers from your apps and a config you keep in git. One 19 MB image.">
+<meta property="og:image" content="img/dashboard.png">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/unbounded-cyrillic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: 'Atkinson Next'; src: url(fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Atkinson Mono'; src: url(fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Unbounded'; src: url(fonts/unbounded-cyrillic-700-normal.woff2) format('woff2'); font-weight: 700; font-display: block; unicode-range: U+0400-045F; }
+
+:root {
+	--bg: #0c0c0c; --tile: #111; --raise: #161616; --line: #2a2a2a; --line-2: #4a4a4a;
+	--text: #dbdbdb; --text-2: #b4b4b4; --muted: #9a9a9a;
+	--accent: #d7a85d; --accent-bg: rgba(215,168,93,.12); --ok: #96be61; --down: #f0614f;
+	--sans: 'Atkinson Next', system-ui, sans-serif; --mono: 'Atkinson Mono', ui-monospace, monospace;
+	--wide: 1120px; --r: 10px;
+	color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+img { max-width: 100%; height: auto; display: block; }
+code, pre { font-family: var(--mono); }
+.wrap { max-width: var(--wide); margin: 0 auto; padding: 0 24px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* header */
+header { border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 24px; min-height: 64px; }
+.brand { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; min-height: 40px; }
+.brand svg { color: var(--accent); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+.brand:hover svg { transform: rotate(-20deg); }
+.wm { font: 700 18px/1 'Unbounded', var(--sans); letter-spacing: .08em; }
+nav { margin-left: auto; display: flex; gap: 4px; }
+nav a { color: var(--text-2); text-decoration: none; padding: 8px 12px; border-radius: 8px; min-height: 40px; display: inline-flex; align-items: center; }
+nav a:hover { color: var(--text); background: var(--raise); }
+
+/* hero */
+.hero { padding: 88px 0 56px; }
+.kicker { font: 500 14px/1.4 var(--mono); color: var(--muted); letter-spacing: .04em; margin: 0 0 16px; display: flex; gap: 10px; align-items: center; }
+.kicker .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(150,190,97,.15); }
+h1 { font-size: clamp(36px, 6vw, 64px); line-height: 1.05; letter-spacing: -.02em; margin: 0 0 20px; font-weight: 650; max-width: 14ch; }
+h1 em { font-style: normal; color: var(--accent); white-space: nowrap; }
+h1, h2 { text-wrap: balance; }
+.lede { font-size: 20px; color: var(--text-2); max-width: 56ch; margin: 0 0 32px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid var(--line-2); color: var(--text); background: var(--raise); transition: border-color .15s, background .15s, transform .15s; }
+.btn:hover { border-color: var(--text-2); transform: translateY(-1px); }
+.btn.primary { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+.btn.primary:hover { background: #e2b874; }
+.shot { margin: 56px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--tile); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+.shot img { width: 100%; height: auto; }
+figcaption { font-size: 14px; color: var(--muted); padding: 10px 16px; border-top: 1px solid var(--line); }
+
+/* sections */
+section { padding: 72px 0; border-top: 1px solid var(--line); }
+h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15; letter-spacing: -.01em; margin: 0 0 12px; font-weight: 650; }
+.sub { color: var(--text-2); max-width: 60ch; margin: 0 0 40px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.card { background: var(--tile); border: 1px solid var(--line); border-radius: var(--r); padding: 24px; position: relative; transition: border-color .2s, transform .2s; }
+.card:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.card svg { color: var(--accent); margin-bottom: 14px; }
+.card h3 { margin: 0 0 6px; font-size: 18px; }
+.card p { margin: 0; color: var(--text-2); font-size: 16px; }
+
+.apps { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; padding: 0; list-style: none; }
+.apps li { font: 15px var(--mono); padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--text-2); }
+
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.pair figure { margin: 0; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--tile); }
+.phone { display: grid; grid-template-columns: 1fr 260px; gap: 32px; align-items: center; }
+.phone figure { margin: 0; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+@media (max-width: 760px) { .pair, .phone { grid-template-columns: 1fr; } .phone figure { max-width: 280px; } }
+
+/* install */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 0; overflow-x: auto; }
+.tabs button { font: 600 15px var(--sans); color: var(--muted); background: none; border: 0; padding: 12px 16px; min-height: 44px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tabs button[aria-selected=true] { color: var(--text); border-color: var(--accent); }
+.tabs button:hover { color: var(--text); }
+.panel { position: relative; }
+pre { margin: 0; background: var(--tile); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r) var(--r); padding: 56px 24px 20px;overflow-x: auto; font-size: 15px; line-height: 1.6; color: var(--text); }
+pre .c { color: var(--muted); }
+.copy { position: absolute; top: 10px; right: 10px; font: 600 14px var(--sans); color: var(--text-2); background: var(--raise); border: 1px solid var(--line-2); border-radius: 6px; min-height: 32px; padding: 0 12px; cursor: pointer; }
+.copy:hover { color: var(--text); }
+.steps { margin: 32px 0 0; padding: 0; list-style: none; counter-reset: s; display: grid; gap: 14px; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; color: var(--text-2); }
+.steps li::before { content: counter(s); font: 600 14px var(--mono); color: var(--accent); border: 1px solid var(--accent); border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
+
+.checks { columns: 2 300px; column-gap: 40px; margin: 0; padding: 0; list-style: none; }
+.checks li { break-inside: avoid; padding: 0 0 16px 30px; position: relative; color: var(--text-2); }
+.checks li::before { content: ''; position: absolute; left: 0; top: 7px; width: 14px; height: 8px; border-left: 2px solid var(--ok); border-bottom: 2px solid var(--ok); transform: rotate(-45deg); }
+.checks b { color: var(--text); font-weight: 600; }
+
+footer { border-top: 1px solid var(--line); padding: 40px 0 56px; color: var(--muted); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; }
+footer p { margin: 0; }
+@media (max-width: 560px) {
+	body { font-size: 16px; }
+	.hero { padding: 56px 0 40px; }
+	nav a.opt { display: none; }
+	section { padding: 56px 0; }
+	.lede { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+<header>
+	<div class="wrap">
+		<a class="brand" href="#top" aria-label="Yavka, top of the page">
+			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
+			<span class="wm" aria-hidden="true" lang="ru">ЯВКА</span>
+		</a>
+		<nav aria-label="Page">
+			<a class="opt" href="#features">Features</a>
+			<a class="opt" href="#security">Security</a>
+			<a href="#install">Install</a>
+			<a href="https://github.com/noorshikalgar/yavka">GitHub</a>
+		</nav>
+	</div>
+</header>
+
+<main id="top">
+	<div class="wrap hero">
+		<p class="kicker"><span class="dot" aria-hidden="true"></span>Self-hosted · open source · AGPL-3.0</p>
+		<h1>Your homelab, <em>at a glance.</em></h1>
+		<p class="lede">Yavka is a homepage for the services you run at home. It checks each one from the server, reads live numbers from your apps, and shows the machine's vitals. The whole lab lives in one YAML file you can keep in git.</p>
+		<div class="cta">
+			<a class="btn primary" href="#install">Install in a minute</a>
+			<a class="btn" href="https://github.com/noorshikalgar/yavka">Read the code</a>
+		</div>
+		<figure class="shot">
+			<img src="img/dashboard.png" width="2160" height="1350" alt="The Yavka dashboard: a headline saying one service, Nextcloud, needs a look, four summary numbers, a radar of every checked service, and tiles grouped as Media, Network and Infrastructure with live numbers from Jellyfin, Sonarr, Pi-hole, Proxmox and TrueNAS.">
+			<figcaption>A demo lab. The tiles update live as checks come in.</figcaption>
+		</figure>
+	</div>
+
+	<section id="features">
+		<div class="wrap">
+			<h2>What it does</h2>
+			<p class="sub">The things you open a dashboard for, and nothing that gets in the way of them.</p>
+			<div class="grid">
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg>
+					<h3>Health checks that don't flap</h3>
+					<p>HTTP, TCP or container checks run on the server. A service is down after two misses in a row, slow when it's well past its usual time. 24 hours of history on every tile.</p>
+				</div>
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+					<h3>Numbers from your apps</h3>
+					<p>The download queue, blocked queries, running VMs, degraded pools. The server reads them; your API keys never reach the browser.</p>
+				</div>
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+					<h3>The machine it runs on</h3>
+					<p>CPU, memory, disks, temperature and network, every five seconds, with fifteen minutes of traffic history.</p>
+				</div>
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z"/><path d="M10 21.9V14L2.1 9.1"/><path d="m10 14 11.9-6.9"/><path d="M14 19.8v-8.1"/><path d="M18 17.5V9.4"/></svg>
+					<h3>Tiles from Docker labels</h3>
+					<p>Start a container with <code>yavka.enable=true</code> and its tile appears. Yavka only ever lists containers; it never changes them.</p>
+				</div>
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/></svg>
+					<h3>A config you can keep in git</h3>
+					<p>One <code>config.yml</code>, split into files if you like. Edit it in your editor, or in the browser with a diff to review, a check before saving and a backup of every version.</p>
+				</div>
+				<div class="card">
+					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+					<h3>Fast on a phone</h3>
+					<p>An installable web app. Search with <kbd>/</kbd>, move between tiles with the arrow keys, and read it at a glance on a small screen.</p>
+				</div>
+			</div>
+			<ul class="apps" aria-label="Apps with widgets">
+				<li>Proxmox</li><li>TrueNAS</li><li>Pi-hole</li><li>AdGuard Home</li><li>Portainer</li><li>Jellyfin</li><li>Sonarr</li><li>Radarr</li><li>Uptime Kuma</li><li>Home Assistant</li>
+			</ul>
+		</div>
+	</section>
+
+	<section aria-labelledby="looks">
+		<div class="wrap">
+			<h2 id="looks">Calm, and easy to read</h2>
+			<p class="sub">Built to be read from across the room: large type, every colour checked for contrast, and problems first. Two themes: an amber terminal and Black Metal.</p>
+			<div class="pair">
+				<figure><img src="img/editor.png" width="2160" height="1350" loading="lazy" alt="The config editor showing a change ready to save, with added lines marked in green."><figcaption>The config editor: review the diff, then save.</figcaption></figure>
+				<figure><img src="img/black-metal.png" width="2160" height="1350" loading="lazy" alt="The dashboard in the Black Metal theme: pure black with orange accents."><figcaption>The Black Metal theme.</figcaption></figure>
+			</div>
+			<div class="phone" style="margin-top:32px">
+				<div>
+					<h3 style="font-size:22px;margin:0 0 8px">On the phone</h3>
+					<p style="color:var(--text-2);margin:0">The same dashboard, one column. What needs a look stays at the top, and each tile keeps its numbers readable.</p>
+				</div>
+				<figure><img src="img/phone.png" width="780" height="1688" loading="lazy" alt="The dashboard on a phone: the headline, summary numbers and the first tiles in one column."></figure>
+			</div>
+		</div>
+	</section>
+
+	<section id="security">
+		<div class="wrap">
+			<h2>Secure by default</h2>
+			<p class="sub">A dashboard knows where everything in your lab lives. Yavka treats that with care.</p>
+			<ul class="checks">
+				<li><b>Sign-in required.</b> The first account needs a setup code from the server's log, so whoever finds the page first can't take it over.</li>
+				<li><b>Keys stay on the server.</b> Widget keys come from environment variables or Docker secrets; the browser gets the numbers only.</li>
+				<li><b>No open proxy.</b> The server only calls the addresses in your config, never one the browser asks for.</li>
+				<li><b>Brute force is locked out.</b> After five wrong passwords the account and the address are locked out, and each further miss doubles the wait.</li>
+				<li><b>Read-only Docker access.</b> One request, the container list, ideally through a socket proxy.</li>
+				<li><b>A tiny image.</b> A static binary and the web files on an empty base: no shell, no package manager, a read-only root and no capabilities.</li>
+			</ul>
+		</div>
+	</section>
+
+	<section id="install">
+		<div class="wrap">
+			<h2>Install</h2>
+			<p class="sub">One image for amd64 and arm64, about 19 MB. Pick how you run containers.</p>
+			<div class="tabs" role="tablist" aria-label="How to install">
+				<button role="tab" id="t-run" aria-controls="p-run" aria-selected="true">docker run</button>
+				<button role="tab" id="t-compose" aria-controls="p-compose" aria-selected="false" tabindex="-1">Compose</button>
+				<button role="tab" id="t-portainer" aria-controls="p-portainer" aria-selected="false" tabindex="-1">Portainer</button>
+			</div>
+			<div class="panel" role="tabpanel" id="p-run" aria-labelledby="t-run">
+<pre><code>docker run -d --name yavka --restart unless-stopped \
+  -p 8470:8470 \
+  -v yavka-config:/config -v yavka-data:/data \
+  ghcr.io/noorshikalgar/yavka:latest
+
+<span class="c"># The setup code for the first account:</span>
+docker logs yavka</code></pre>
+				<button class="copy" type="button">Copy</button>
+			</div>
+			<div class="panel" role="tabpanel" id="p-compose" aria-labelledby="t-compose" hidden>
+<pre><code>services:
+  yavka:
+    image: ghcr.io/noorshikalgar/yavka:latest
+    container_name: yavka
+    restart: unless-stopped
+    ports: ["8470:8470"]
+    volumes:
+      - ./yavka:/config      <span class="c"># config.yml lives here</span>
+      - yavka-data:/data
+    read_only: true
+    cap_drop: [ALL]
+
+volumes:
+  yavka-data:</code></pre>
+				<button class="copy" type="button">Copy</button>
+			</div>
+			<div class="panel" role="tabpanel" id="p-portainer" aria-labelledby="t-portainer" hidden>
+<pre><code><span class="c"># Stacks › Add stack › Web editor, then paste</span>
+<span class="c"># deploy/portainer-stack.yml from the repository.</span>
+<span class="c"># Optional variables: YAVKA_PORT, TZ, YAVKA_SETUP_CODE,</span>
+<span class="c"># YAVKA_ALLOWED_HOSTS, YAVKA_DOCKER.</span>
+<span class="c"># The setup code: Containers › yavka › Logs.</span></code></pre>
+				<button class="copy" type="button" hidden>Copy</button>
+			</div>
+			<ol class="steps">
+				<li><span>Open <code>http://&lt;your-server&gt;:8470</code> and enter the setup code from the log.</span></li>
+				<li><span>Choose the admin's name and password.</span></li>
+				<li><span>Add your services in <code>config.yml</code>, or with <b>Add a service</b> in the browser. The dashboard updates as you save.</span></li>
+			</ol>
+		</div>
+	</section>
+</main>
+
+<footer>
+	<div class="wrap">
+		<p><span lang="ru">Явка</span> (yavka) is old spy slang for a safe house: the place where you check in.</p>
+		<p>AGPL-3.0 · <a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a></p>
+	</div>
+</footer>
+
+<script>
+// Install tabs: click or arrow keys; Copy puts the shown command on the clipboard.
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function pick(tab) {
+	for (const t of tabs) {
+		const on = t === tab;
+		t.setAttribute('aria-selected', on);
+		t.tabIndex = on ? 0 : -1;
+		document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+	}
+	tab.focus();
+}
+for (const t of tabs) {
+	t.addEventListener('click', () => pick(t));
+	t.addEventListener('keydown', (e) => {
+		const i = tabs.indexOf(t);
+		if (e.key === 'ArrowRight') pick(tabs[(i + 1) % tabs.length]);
+		if (e.key === 'ArrowLeft') pick(tabs[(i - 1 + tabs.length) % tabs.length]);
+	});
+}
+for (const b of document.querySelectorAll('.copy')) {
+	b.addEventListener('click', async () => {
+		const text = b.parentElement.querySelector('code').innerText;
+		try {
+			await navigator.clipboard.writeText(text);
+			b.textContent = 'Copied';
+		} catch {
+			b.textContent = 'Select and copy';
+		}
+		setTimeout(() => (b.textContent = 'Copy'), 2000);
+	});
+}
+</script>
+</body>
+</html>
