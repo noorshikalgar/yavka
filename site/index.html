@@ -91,6 +91,8 @@ h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15; letter-spacing: -.0
 .tabs button { font: 600 15px var(--sans); color: var(--muted); background: none; border: 0; padding: 12px 16px; min-height: 44px; cursor: pointer; white-space: nowrap; }
 .tabs button[aria-selected=true] { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .tabs button:hover { color: var(--text); }
+/* The bar clips anything outside it, so the keyboard ring goes inside the tab. */
+.tabs button:focus-visible { outline-offset: -4px; border-radius: 8px; }
 .panel { position: relative; }
 pre { margin: 0; background: var(--tile); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r) var(--r); padding: 56px 24px 20px;overflow-x: auto; font-size: 15px; line-height: 1.6; color: var(--text); }
 pre .c { color: var(--muted); }
@@ -287,21 +289,21 @@ volumes:
 <script>
 // Install tabs: click or arrow keys; Copy puts the shown command on the clipboard.
 const tabs = [...document.querySelectorAll('[role=tab]')];
-function pick(tab) {
+function pick(tab, focus) {
 	for (const t of tabs) {
 		const on = t === tab;
 		t.setAttribute('aria-selected', on);
 		t.tabIndex = on ? 0 : -1;
 		document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
 	}
-	tab.focus();
+	if (focus) tab.focus();
 }
 for (const t of tabs) {
 	t.addEventListener('click', () => pick(t));
 	t.addEventListener('keydown', (e) => {
 		const i = tabs.indexOf(t);
-		if (e.key === 'ArrowRight') pick(tabs[(i + 1) % tabs.length]);
-		if (e.key === 'ArrowLeft') pick(tabs[(i - 1 + tabs.length) % tabs.length]);
+		if (e.key === 'ArrowRight') pick(tabs[(i + 1) % tabs.length], true);
+		if (e.key === 'ArrowLeft') pick(tabs[(i - 1 + tabs.length) % tabs.length], true);
 	});
 }
 for (const b of document.querySelectorAll('.copy')) {
