@@ -6,7 +6,7 @@
 
 A self-hosted homepage for your homelab, with the calm of a spy's operations console.
 
-*Yavka* (явка) is old spy slang for a safe house: the place where you check in.
+*Yavka* is old Russian spy slang for a safe house: the place where you check in.
 
 - **Live health checks.** HTTP, TCP or container checks run on the server, with 24 hours of history on every tile. A service is down after two misses in a row, so one glitch does not flap it.
 - **Numbers from your apps.** Proxmox, TrueNAS, Pi-hole, AdGuard Home, Portainer, Jellyfin, Sonarr, Radarr, Uptime Kuma and Home Assistant. The server reads them; API keys never reach the browser.
@@ -401,4 +401,4 @@ The research, design spec, build plan and visual concepts are in [docs/design](d
 
 ## Licence
 
-AGPL-3.0-only. Icons are from [Lucide](https://lucide.dev) (ISC). Fonts are Atkinson Hyperlegible Next and Mono, and Unbounded for the wordmark (all SIL Open Font License).
+AGPL-3.0-only. Icons are from [Lucide](https://lucide.dev) (ISC). Fonts are Atkinson Hyperlegible Next and Mono, and Russo One for the wordmark (all SIL Open Font License).

@@ -11,11 +11,11 @@
 <meta property="og:image" content="img/dashboard.png">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/unbounded-cyrillic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/russo-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: 'Atkinson Next'; src: url(fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: 'Atkinson Mono'; src: url(fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
-@font-face { font-family: 'Unbounded'; src: url(fonts/unbounded-cyrillic-700-normal.woff2) format('woff2'); font-weight: 700; font-display: block; unicode-range: U+0400-045F; }
+@font-face { font-family: 'Russo One'; src: url(fonts/russo-one-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: block; }
 
 :root {
 	--bg: #0c0c0c; --tile: #111; --raise: #161616; --line: #2a2a2a; --line-2: #4a4a4a;
@@ -42,7 +42,7 @@ header .wrap { display: flex; align-items: center; gap: 24px; min-height: 64px; 
 .brand { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; min-height: 40px; }
 .brand svg { color: var(--accent); transition: transform .3s cubic-bezier(.2,.8,.2,1); }
 .brand:hover svg { transform: rotate(-20deg); }
-.wm { font: 700 18px/1 'Unbounded', var(--sans); letter-spacing: .08em; }
+.wm { font: 400 19px/1 'Russo One', var(--sans); letter-spacing: .1em; text-transform: uppercase; }
 nav { margin-left: auto; display: flex; gap: 4px; }
 nav a { color: var(--text-2); text-decoration: none; padding: 8px 12px; border-radius: 8px; min-height: 40px; display: inline-flex; align-items: center; }
 nav a:hover { color: var(--text); background: var(--raise); }
@@ -125,7 +125,7 @@ footer p { margin: 0; }
 	<div class="wrap">
 		<a class="brand" href="#top" aria-label="Yavka, top of the page">
 			<svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><path d="M14 2.5a11.5 11.5 0 1 1-11.2 8.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="14" cy="12.2" r="2.6" fill="currentColor"/><path d="M12.6 13.6h2.8l1 5.4h-4.8z" fill="currentColor"/></svg>
-			<span class="wm" aria-hidden="true" lang="ru">ЯВКА</span>
+			<span class="wm" aria-hidden="true">Yavka</span>
 		</a>
 		<nav aria-label="Page">
 			<a class="opt" href="#features">Features</a>
@@ -281,7 +281,7 @@ volumes:
 
 <footer>
 	<div class="wrap">
-		<p><span lang="ru">Явка</span> (yavka) is old spy slang for a safe house: the place where you check in.</p>
+		<p>Yavka is old Russian spy slang for a safe house: the place where you check in.</p>
 		<p>AGPL-3.0 · <a href="https://github.com/noorshikalgar/yavka">Source on GitHub</a></p>
 	</div>
 </footer>
