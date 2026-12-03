@@ -199,6 +199,57 @@ entities: [light.porch]
 }
 
 #[tokio::test]
+async fn proxmox_with_an_api_token() {
+    let app = Router::new().route(
+        "/api2/json/cluster/resources",
+        get(|h: HeaderMap| async move {
+            if h.get("authorization").is_none_or(|v| v != "PVEAPIToken=root@pam!y=s3cret") {
+                return json_or(StatusCode::UNAUTHORIZED, json!(null));
+            }
+            json_or(StatusCode::OK, json!({ "data": [{ "type": "lxc", "status": "running" }] }))
+        }),
+    );
+    let base = serve(app).await;
+    let (w, _dir) = widgets().await;
+    let s = w
+        .read(
+            "lab/pve",
+            &widget(
+                "type: proxmox
+key: root@pam!y=s3cret
+",
+                &base,
+            ),
+        )
+        .await;
+    assert_eq!(values(&s), [("LXC".into(), "1/1".into())], "{:?}", s.error);
+    let s = w
+        .read(
+            "lab/pve2",
+            &widget(
+                "type: proxmox
+key: just-a-secret
+",
+                &base,
+            ),
+        )
+        .await;
+    assert!(s.error.unwrap().contains("user@realm!tokenid=secret"));
+    let s = w
+        .read(
+            "lab/pve3",
+            &widget(
+                "type: proxmox
+key: root@pam!y=wrong
+",
+                &base,
+            ),
+        )
+        .await;
+    assert!(s.error.unwrap().contains("Proxmox refused the key"));
+}
+
+#[tokio::test]
 async fn failures_in_words_keep_the_last_numbers() {
     let base = serve(arr_app()).await;
     let (w, _dir) = widgets().await;
