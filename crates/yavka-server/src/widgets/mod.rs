@@ -233,6 +233,13 @@ impl Widgets {
             let new = match result {
                 Ok(mut fields) => {
                     fields.truncate(MAX_FIELDS);
+                    match &old {
+                        Some(o) if o.error.is_some() => {
+                            tracing::info!(widget = id, app = spec.kind.title(), "widget reads again")
+                        }
+                        None => tracing::debug!(widget = id, app = spec.kind.title(), "widget read"),
+                        _ => {}
+                    }
                     WidgetState {
                         id: id.to_string(),
                         kind: spec.kind,
@@ -243,8 +250,9 @@ impl Widgets {
                     }
                 }
                 Err(error) => {
+                    // Once per new error, not on every failed read.
                     if old.as_ref().and_then(|o| o.error.as_ref()) != Some(&error) {
-                        tracing::info!("widget {id}: {error}");
+                        tracing::warn!(widget = id, app = spec.kind.title(), error = %error, "widget cannot be read");
                     }
                     WidgetState {
                         id: id.to_string(),

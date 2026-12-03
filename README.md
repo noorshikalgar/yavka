@@ -441,7 +441,10 @@ Settings come from environment variables:
 | `YAVKA_HOST_PROC` | `/proc` | Where to read the host's /proc (e.g. `/host/proc` when mounted) |
 | `YAVKA_HOST_SYS` | `/sys` | Where to read the host's /sys (temperatures) |
 | `YAVKA_DOCKER` | unset (off) | Docker API for tiles from labels: `unix:///var/run/docker.sock` or `tcp://docker-proxy:2375` |
-| `RUST_LOG` | `yavka=info,tower_http=warn` | Log detail |
+| `YAVKA_LOG` | `info` | Log detail: `error`, `warn`, `info`, `debug` or `trace` (`RUST_LOG`, if set, wins) |
+| `YAVKA_LOG_FORMAT` | `text` | `text`, or `json` for one JSON object per line |
+
+The log starts with the version, commit and build date, then the settings and what was found in the database and config. Each line carries a tag (`server`, `config`, `checks`, `widgets`, `docker`, `audit`, `auth`, `http`, `db`); the [docs](https://noorshikalgar.github.io/yavka/docs/running.html#logs) explain them.
 
 To try Docker discovery without Docker, `python scripts/fake-docker.py` answers like the Docker API on port 2399 (start Yavka with `YAVKA_DOCKER=tcp://127.0.0.1:2399`).
 

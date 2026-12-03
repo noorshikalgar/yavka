@@ -47,6 +47,7 @@
 						<li><a href="#backup">Backups</a></li>
 						<li><a href="#restore">Restore</a></li>
 						<li><a href="#update">Updating</a></li>
+						<li><a href="#logs">Logs</a></li>
 						<li><a href="#password">Forgot the password</a></li>
 						<li><a href="#commands">Commands</a></li>
 					</ol>
@@ -75,7 +76,8 @@
 				<tr><td><code>YAVKA_BIND</code></td><td><code>0.0.0.0:8470</code></td><td>The address and port Yavka listens on inside the container. To use another port on the host, change the port mapping instead (<code>"8080:8470"</code>).</td></tr>
 				<tr><td><code>YAVKA_CONFIG_DIR</code></td><td><code>/config</code></td><td>The folder with <code>config.yml</code>.</td></tr>
 				<tr><td><code>YAVKA_DATA_DIR</code></td><td><code>/data</code></td><td>The folder with the database.</td></tr>
-				<tr><td><code>RUST_LOG</code></td><td><code>yavka=info,tower_http=warn</code></td><td>How much goes into the log. <code>yavka=debug</code> for more.</td></tr>
+				<tr><td><code>YAVKA_LOG</code></td><td><code>info</code></td><td>How much goes into the log: <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code> or <code>trace</code>. See <a href="#logs">Logs</a>.</td></tr>
+				<tr><td><code>YAVKA_LOG_FORMAT</code></td><td><code>text</code></td><td><code>text</code> for reading, <code>json</code> for a log collector such as Loki.</td></tr>
 				<tr><td>Your widget keys</td><td></td><td>Any names you choose, read in <code>config.yml</code> as <code>${NAME}</code>. See <a href="widgets.html#keys">Widgets and keys</a>.</td></tr>
 			</tbody>
 		</table></div>
@@ -144,6 +146,35 @@ docker rm -f yavka
 # then the same docker run command as before</code></pre></div>
 		</div>
 		<p>The config and data live in the volumes, so nothing is lost. <code>:latest</code> follows every release; to choose when you move up, use a version tag instead, such as <code>ghcr.io/noorshikalgar/yavka:0.1</code>. What changed is in the <a href="https://github.com/noorshikalgar/yavka/blob/main/CHANGELOG.md">changelog</a>.</p>
+
+		<h2 id="logs">Logs</h2>
+		<p>Yavka writes its log to the container's output. Read it with <code>docker logs yavka</code>, or in Portainer under the container's Logs.</p>
+		<p>The first lines say which build is running and what it found, so they are the place to look first when something is odd:</p>
+		<div class="code"><pre><code>2026-12-03T08:31:54.120Z  INFO server  Yavka 0.1.2 starting  version=0.1.2 commit=4f1c2a9e07b3 built=2026-12-03 os=linux arch=aarch64
+2026-12-03T08:31:54.121Z  INFO server  runtime  container=docker user=10001:10001 pid=1 cpus=4
+2026-12-03T08:31:54.121Z  INFO server  settings  listen=0.0.0.0:8470 config=/config data=/data web=/web docker=tcp://docker-proxy:2375 ...
+2026-12-03T08:31:54.140Z  INFO db      database  file=/data/yavka.db size_mb=1.4 accounts=1 checks=5210 events=88 migration=3 sqlite=3.46.0
+2026-12-03T08:31:54.152Z  INFO config  config loaded  files=2 groups=4 services=18 widgets=3 bookmarks=6 warnings=0
+2026-12-03T08:31:54.160Z  INFO server  ready: open http://&lt;this server&gt;:8470  listen=0.0.0.0:8470</code></pre></div>
+		<p>Each line is the time in UTC, the level, a tag for the part of Yavka it comes from, the message, and then details as <code>name=value</code>. The tags:</p>
+		<div class="table"><table>
+			<thead><tr><th>Tag</th><th>What it covers</th></tr></thead>
+			<tbody>
+				<tr><td><code>server</code></td><td>Starting, settings, the setup code, stopping.</td></tr>
+				<tr><td><code>config</code></td><td><code>config.yml</code> loaded, its warnings, problems that keep the last good version in use, and containers that appear or go away in Docker.</td></tr>
+				<tr><td><code>checks</code></td><td>A service that stops answering, comes back, or gets slow.</td></tr>
+				<tr><td><code>widgets</code></td><td>A widget that cannot read its app (a wrong key, say), and when it reads again.</td></tr>
+				<tr><td><code>docker</code></td><td>Docker's API not answering, and answering again.</td></tr>
+				<tr><td><code>audit</code></td><td>Sign-ins, failed sign-ins, password changes, and config saved in the editor.</td></tr>
+				<tr><td><code>auth</code></td><td>Too many wrong passwords from one place.</td></tr>
+				<tr><td><code>http</code></td><td>Requests that failed on the server or took over 2 seconds. Every request at <code>debug</code>.</td></tr>
+				<tr><td><code>db</code></td><td>The database: its file, size and counts at startup.</td></tr>
+			</tbody>
+		</table></div>
+		<p>For more detail while you look into a problem, set <code>YAVKA_LOG: debug</code> and recreate the container. Passwords, keys and the setup code you chose are never written to the log. The only secret it shows is a setup code Yavka made up itself, and only until the first account exists.</p>
+		<p><code>YAVKA_LOG_FORMAT: json</code> writes one JSON object per line with the same content, for Loki, Vector or similar:</p>
+		<div class="code"><pre><code>{"ts":"2026-12-03T08:32:10.004Z","level":"warn","tag":"checks","msg":"Nextcloud stopped answering","service":"apps/nextcloud","state":"down","detail":"no answer within 5 s"}</code></pre></div>
+		<p><code>/yavka --version</code> prints the same version, commit and build date as the first line.</p>
 
 		<h2 id="password">Forgot the password</h2>
 		<p>On the server:</p>

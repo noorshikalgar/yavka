@@ -248,7 +248,6 @@ async fn save_file(State(st): State<AppState>, user: CurrentUser, Json(s): Json<
     write(&p, &s.text).map_err(AppError::bad)?;
     let detail = format!("{l}, {} bytes", s.text.len());
     crate::db::audit(&st.db, Some(&user.username), "config.save", Some(&detail)).await;
-    tracing::info!("{} saved {l} in the editor", user.username);
     let lab = st.lab.clone();
     let _ = tokio::task::spawn_blocking(move || lab.reload_now()).await;
     let snap = st.lab.snapshot();

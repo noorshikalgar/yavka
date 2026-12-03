@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: docker build -f deploy/Dockerfile -t yavka:ci .
+      - run: docker build -f deploy/Dockerfile -t yavka:ci --build-arg YAVKA_COMMIT=${{ github.sha }} --build-arg YAVKA_BUILD_DATE=$(date -u +%F) .
       - run: |
           docker run -d --name yavka -p 127.0.0.1:8470:8470 -e YAVKA_SETUP_CODE=SMOKE-TEST-CODE yavka:ci
           CONFIG_DIR= bash scripts/smoke.sh http://127.0.0.1:8470

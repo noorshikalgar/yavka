@@ -257,17 +257,26 @@ impl LabStore {
                 }
             }
             (Cause::Files, Some(e)) => tracing::warn!(
-                "the config has {} problem(s); keeping the last good version. First: {e}",
-                next.errors.len()
+                problems = next.errors.len(),
+                first = %e,
+                "the config has problems; keeping the last version that worked"
             ),
-            (Cause::Files, None) => tracing::info!(
-                "config loaded from {} file(s): {} services in {} groups, {} bookmarks{}",
-                next.files,
-                next.dashboard.service_count(),
-                next.dashboard.groups.len(),
-                next.dashboard.bookmarks.len(),
-                if next.warnings.is_empty() { String::new() } else { format!(", {} warning(s)", next.warnings.len()) }
-            ),
+            (Cause::Files, None) => {
+                let widgets =
+                    next.dashboard.groups.iter().flat_map(|g| &g.services).filter(|s| s.widget.is_some()).count();
+                tracing::info!(
+                    files = next.files,
+                    groups = next.dashboard.groups.len(),
+                    services = next.dashboard.service_count(),
+                    widgets,
+                    bookmarks = next.dashboard.bookmarks.len(),
+                    warnings = next.warnings.len(),
+                    "config loaded"
+                );
+                for w in next.warnings.iter().take(10) {
+                    tracing::warn!(warning = %w, "config warning");
+                }
+            }
         }
         *self.snap.write().unwrap_or_else(|e| e.into_inner()) =
             Arc::new(Snapshot { revision: cur.revision + 1, ..next });

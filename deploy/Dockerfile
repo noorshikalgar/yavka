@@ -24,6 +24,10 @@ RUN case "$TARGETARCH" in       amd64) echo x86_64-unknown-linux-musl ;;       a
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates ./crates
+# The commit and build date for `yavka --version` and the startup log. There
+# is no .git here, so the release workflow passes them in (build arguments).
+ARG YAVKA_COMMIT=""
+ARG YAVKA_BUILD_DATE=""
 RUN T="$(cat /target)"  && if [ "$TARGETARCH" = "$BUILDARCH" ]; then cargo build --release -p yavka-server --target "$T";     else cargo zigbuild --release -p yavka-server --target "$T"; fi  && mkdir -p /out/config /out/data  && chmod 0777 /out/config /out/data  && cp "target/$T/release/yavka" /out/yavka
 
 # ---- runtime: nothing but the binary, the web app and CA certificates ----
@@ -38,8 +42,7 @@ COPY --from=server --chown=10001:10001 /out/data /data
 ENV YAVKA_CONFIG_DIR=/config \
     YAVKA_DATA_DIR=/data \
     YAVKA_WEB_DIR=/web \
-    YAVKA_BIND=0.0.0.0:8470 \
-    RUST_LOG=yavka=info,tower_http=warn
+    YAVKA_BIND=0.0.0.0:8470
 USER 10001:10001
 VOLUME ["/config", "/data"]
 EXPOSE 8470

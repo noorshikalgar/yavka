@@ -450,7 +450,18 @@ impl Engine {
         Ok(())
     }
 
+    /// Records an activity event (the dashboard's activity list). A service's
+    /// change is logged here too: down or slow as a warning, the rest as info.
+    /// (Config and Docker changes are logged where they happen, in the lab store.)
     pub async fn add_event(&self, service_id: Option<&str>, kind: &str, title: &str, detail: Option<&str>) {
+        if let Some(id) = service_id {
+            let d = detail.unwrap_or("");
+            if matches!(kind, "down" | "slow") {
+                tracing::warn!(service = id, state = kind, detail = d, "{title}");
+            } else {
+                tracing::info!(service = id, state = kind, detail = d, "{title}");
+            }
+        }
         let res: Result<Event, _> = sqlx::query_as(
             "INSERT INTO events (at, service_id, kind, title, detail) VALUES (?, ?, ?, ?, ?)
              RETURNING id, at, service_id, kind, title, detail",
