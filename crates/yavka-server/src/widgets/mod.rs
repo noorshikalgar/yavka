@@ -6,6 +6,7 @@
 
 mod arr;
 mod dns;
+mod hass;
 mod http;
 mod jellyfin;
 mod kuma;
@@ -275,6 +276,7 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
         Kind::Adguard => dns::adguard(ctx).await,
         Kind::Portainer => portainer::read(ctx).await,
         Kind::Uptimekuma => kuma::read(ctx).await,
+        Kind::Homeassistant => hass::read(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }
