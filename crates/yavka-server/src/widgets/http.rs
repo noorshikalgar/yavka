@@ -39,18 +39,15 @@ impl Ctx<'_> {
         secret::resolve(s)
     }
 
-    #[expect(dead_code, reason = "for Pi-hole and AdGuard Home")]
     pub fn password(&self) -> Result<Option<String>, String> {
         self.spec.password.as_ref().map(secret::resolve).transpose()
     }
 
     /// A login the app handed out earlier (Pi-hole's session id).
-    #[expect(dead_code, reason = "for Pi-hole")]
     pub fn session(&self) -> Option<String> {
         self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(self.id).cloned()
     }
 
-    #[expect(dead_code, reason = "for Pi-hole")]
     pub fn set_session(&self, sid: Option<String>) {
         let mut s = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         match sid {
@@ -139,10 +136,4 @@ impl Ctx<'_> {
         let r = self.call(req, path).await?;
         if r.status == 404 { Ok(None) } else { self.ok(r, path).map(Some) }
     }
-}
-
-/// A number from JSON, whether the app wrote it as a number or a string.
-#[expect(dead_code, reason = "for the apps that send numbers as text")]
-pub fn num(v: &Value) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
 }

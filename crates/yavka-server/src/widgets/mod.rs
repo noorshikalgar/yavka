@@ -5,6 +5,7 @@
 //! never talks to the apps. New numbers go out on the live stream.
 
 mod arr;
+mod dns;
 mod http;
 mod jellyfin;
 pub mod secret;
@@ -268,6 +269,8 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
     match ctx.spec.kind {
         Kind::Sonarr | Kind::Radarr => arr::read(ctx).await,
         Kind::Jellyfin => jellyfin::read(ctx).await,
+        Kind::Pihole => dns::pihole(ctx).await,
+        Kind::Adguard => dns::adguard(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }
@@ -298,7 +301,6 @@ fn trim_zero(s: String) -> String {
 }
 
 /// 0.4%, 12.5%, 100%.
-#[cfg_attr(not(test), expect(dead_code, reason = "for Pi-hole and the apps after it"))]
 pub fn pct(p: f64) -> String {
     let p = p.clamp(0.0, 100.0);
     if p >= 99.95 || p == 0.0 { format!("{p:.0}%") } else { format!("{p:.1}%") }
