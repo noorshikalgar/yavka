@@ -135,3 +135,95 @@ async fn failures_in_words_keep_the_last_numbers() {
     let s = w.read("media/env", &widget("type: radarr\nkey: ${YAVKA_TEST_NO_SUCH_VAR}\n", &base)).await;
     assert!(s.error.as_deref().unwrap().contains("YAVKA_TEST_NO_SUCH_VAR is not set"), "{:?}", s.error);
 }
+
+#[derive(Default)]
+struct Hole {
+    logins: u32,
+    sid: String,
+}
+
+fn pihole6_app(state: Arc<std::sync::Mutex<Hole>>) -> Router {
+    let s1 = state.clone();
+    let s2 = state.clone();
+    Router::new()
+        .route(
+            "/api/auth",
+            axum::routing::post(move |axum::Json(b): axum::Json<Value>| async move {
+                if b["password"] != "pw" {
+                    return json_or(StatusCode::UNAUTHORIZED, json!({ "session": { "valid": false } }));
+                }
+                let mut h = s1.lock().unwrap();
+                h.logins += 1;
+                h.sid = format!("sid{}", h.logins);
+                json_or(StatusCode::OK, json!({ "session": { "valid": true, "sid": h.sid } }))
+            }),
+        )
+        .route(
+            "/api/stats/summary",
+            get(move |h: HeaderMap| async move {
+                let want = s2.lock().unwrap().sid.clone();
+                if h.get("x-ftl-sid").is_none_or(|v| v.to_str().unwrap_or("") != want) {
+                    return json_or(StatusCode::UNAUTHORIZED, json!({}));
+                }
+                json_or(StatusCode::OK, json!({ "queries": { "total": 10, "blocked": 1, "percent_blocked": 10.0 } }))
+            }),
+        )
+        .route("/api/dns/blocking", get(|| async { json_or(StatusCode::OK, json!({ "blocking": "enabled" })) }))
+}
+
+#[tokio::test]
+async fn pihole_keeps_one_session_and_logs_in_again_when_it_ends() {
+    let state = Arc::new(std::sync::Mutex::new(Hole::default()));
+    let base = serve(pihole6_app(state.clone())).await;
+    let (w, _dir) = widgets().await;
+    let spec = widget("type: pihole\npassword: pw\n", &format!("{base}/admin"));
+    let s = w.read("net/pihole", &spec).await;
+    assert_eq!(s.error, None);
+    assert_eq!(values(&s)[0], ("Queries".into(), "10".into()));
+    w.read("net/pihole", &spec).await;
+    assert_eq!(state.lock().unwrap().logins, 1, "the session is kept between reads");
+    state.lock().unwrap().sid = "ended".into();
+    let s = w.read("net/pihole", &spec).await;
+    assert_eq!(s.error, None, "a new login when the session ended");
+    assert_eq!(state.lock().unwrap().logins, 2);
+
+    let s = w.read("net/pihole2", &widget("type: pihole\npassword: wrong\n", &base)).await;
+    assert!(s.error.unwrap().contains("refused the password"));
+    let s = w.read("net/pihole3", &widget("type: pihole\n", &base)).await;
+    assert!(s.error.unwrap().contains("has a password"));
+}
+
+#[tokio::test]
+async fn pihole5_and_adguard() {
+    let app = Router::new()
+        .route(
+            "/admin/api.php",
+            get(|q: axum::extract::Query<std::collections::HashMap<String, String>>| async move {
+                if q.get("auth").map(String::as_str) != Some("tok") {
+                    return json_or(StatusCode::OK, json!([]));
+                }
+                json_or(StatusCode::OK, json!({ "dns_queries_today": 5, "ads_blocked_today": 1, "ads_percentage_today": 20.0, "status": "enabled" }))
+            }),
+        )
+        .route(
+            "/control/stats",
+            get(|h: HeaderMap| async move {
+                // admin:pass
+                if h.get("authorization").is_none_or(|v| v != "Basic YWRtaW46cGFzcw==") {
+                    return json_or(StatusCode::UNAUTHORIZED, json!(null));
+                }
+                json_or(StatusCode::OK, json!({ "num_dns_queries": 4, "num_blocked_filtering": 1 }))
+            }),
+        )
+        .route("/control/status", get(|| async { json_or(StatusCode::OK, json!({ "protection_enabled": true })) }));
+    let base = serve(app).await;
+    let (w, _dir) = widgets().await;
+    let s = w.read("net/p5", &widget("type: pihole\npassword: tok\n", &base)).await;
+    assert_eq!(values(&s).len(), 3, "{:?}", s.error);
+    let s = w.read("net/p5b", &widget("type: pihole\npassword: bad\n", &base)).await;
+    assert!(s.error.unwrap().contains("refused the API token"));
+    let s = w.read("net/ag", &widget("type: adguard\nusername: admin\npassword: pass\n", &base)).await;
+    assert_eq!(values(&s)[2], ("Blocked %".into(), "25.0%".into()), "{:?}", s.error);
+    let s = w.read("net/ag2", &widget("type: adguard\nusername: admin\npassword: nope\n", &base)).await;
+    assert!(s.error.unwrap().contains("AdGuard Home refused the password"));
+}
