@@ -8,6 +8,7 @@ mod arr;
 mod dns;
 mod http;
 mod jellyfin;
+mod portainer;
 pub mod secret;
 
 use std::collections::HashMap;
@@ -271,6 +272,7 @@ async fn read_kind(ctx: &Ctx<'_>) -> Result<Vec<Field>, String> {
         Kind::Jellyfin => jellyfin::read(ctx).await,
         Kind::Pihole => dns::pihole(ctx).await,
         Kind::Adguard => dns::adguard(ctx).await,
+        Kind::Portainer => portainer::read(ctx).await,
         k => Err(format!("The {} widget is not built yet.", k.title())),
     }
 }
