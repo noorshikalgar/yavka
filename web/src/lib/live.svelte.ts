@@ -3,11 +3,14 @@
 import { SvelteMap } from 'svelte/reactivity';
 import { fetchEvents, fetchStatus, type HealthEvent, type Status } from './health.ts';
 import { fetchHost, type HostStats } from './host.ts';
+import { fetchWidgets, type WidgetState } from './widgets.ts';
 
 export type Connection = 'connecting' | 'live' | 'reconnecting';
 
 export class Live {
 	statuses = new SvelteMap<string, Status>();
+	/** Numbers from the apps' own APIs, by service id. */
+	widgets = new SvelteMap<string, WidgetState>();
 	events = $state<HealthEvent[]>([]);
 	connection = $state<Connection>('connecting');
 	/** The machine's CPU, memory, disks and network; null until the first sample. */
@@ -53,6 +56,16 @@ export class Live {
 				if (!this.host) this.hostError = e instanceof Error ? e.message : 'The host stats could not be read.';
 			}
 		);
+		const widgets = fetchWidgets().then(
+			(w) => {
+				const ids = new Set(w.widgets.map((x) => x.id));
+				for (const id of [...this.widgets.keys()]) if (!ids.has(id)) this.widgets.delete(id);
+				for (const x of w.widgets) this.widgets.set(x.id, x);
+			},
+			() => {
+				/* tiles keep the numbers they have */
+			}
+		);
 		try {
 			const [s, e] = await Promise.all([fetchStatus(), fetchEvents(100)]);
 			this.statusError = null;
@@ -68,7 +81,7 @@ export class Live {
 			this.statusError = e instanceof Error ? e.message : 'The health status could not be read.';
 			this.retry = setTimeout(() => void this.refresh(), 15_000);
 		}
-		await host;
+		await Promise.all([host, widgets]);
 	}
 
 	put(s: Status) {
@@ -95,6 +108,10 @@ export class Live {
 			void this.refresh();
 		});
 		es.addEventListener('host', (m) => (this.host = JSON.parse((m as MessageEvent).data)));
+		es.addEventListener('widget', (m) => {
+			const w: WidgetState = JSON.parse((m as MessageEvent).data);
+			this.widgets.set(w.id, w);
+		});
 		es.addEventListener('resync', () => void this.refresh());
 		es.addEventListener('signout', () => {
 			this.stop();

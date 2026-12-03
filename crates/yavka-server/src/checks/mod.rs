@@ -96,6 +96,8 @@ pub enum Live {
     Dashboard(u64),
     /// A new sample of the host's CPU, memory, disks and network.
     Host(Box<crate::host::Stats>),
+    /// New numbers (or a failure) from an app's widget.
+    Widget(Box<crate::widgets::WidgetState>),
 }
 
 struct Entry {
