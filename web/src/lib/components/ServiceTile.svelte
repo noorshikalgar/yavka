@@ -116,7 +116,7 @@
 	{#if service.widget}
 		<div class="wid" class:failed={!!wNote}>
 			{#if widget?.fields.length}
-				<dl aria-label="{appName(service.widget)} numbers">
+				<dl class="n{Math.min(widget.fields.length, 4)}" aria-label="{appName(service.widget)} numbers">
 					{#each widget.fields as f (f.label)}
 						<div class="stat">
 							<dt>{f.label}</dt>
@@ -197,18 +197,33 @@
 		border-color: var(--warn-line);
 	}
 	/* ---------- widget numbers ---------- */
+	/* Two by two on a normal tile; four in a row only where they fit. */
+	.wid {
+		container-type: inline-size;
+	}
 	.wid dl {
 		margin: 0;
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 1px;
 		background: var(--line);
 		border: 1px solid var(--line);
 		border-radius: var(--r-md);
 		overflow: hidden;
 	}
+	.wid dl.n1 {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.wid dl.n3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	@container (min-width: 360px) {
+		.wid dl.n4 {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+		}
+	}
 	.stat {
-		padding: 7px 10px 8px;
+		padding: 6px 10px 7px;
 		background: var(--raise);
 		min-width: 0;
 	}
@@ -221,7 +236,7 @@
 	}
 	.stat dd {
 		margin: 2px 0 0;
-		font: 600 var(--t-lg) / 1.2 var(--mono);
+		font: 600 var(--t-base) / 1.25 var(--mono);
 		font-variant-numeric: tabular-nums;
 		color: var(--text);
 		white-space: nowrap;

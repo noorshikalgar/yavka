@@ -46,6 +46,11 @@ services:
       # Tiles from Docker labels (either the socket, or the proxy below):
       # YAVKA_DOCKER: unix:///var/run/docker.sock
       # YAVKA_DOCKER: tcp://docker-proxy:2375
+      # Keys for widgets, used in config.yml as key: ${SONARR_KEY}:
+      # SONARR_KEY: 0123456789abcdef
+      # Or from a Docker secret (see secrets: below):
+      # PROXMOX_KEY_FILE: /run/secrets/proxmox_key
+    # secrets: [proxmox_key]
     # Yavka needs no extra privileges.
     read_only: true
     cap_drop: [ALL]
@@ -76,3 +81,8 @@ services:
 volumes:
   yavka-config:
   yavka-data:
+
+# A secret for a widget key, kept out of config.yml and this file:
+# secrets:
+#   proxmox_key:
+#     file: ./proxmox_key.txt
